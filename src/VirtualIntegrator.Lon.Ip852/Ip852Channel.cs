@@ -83,7 +83,17 @@ public sealed class Ip852Channel : ILonChannel
         {
             while (!cts.Token.IsCancellationRequested)
             {
-                var result = await _udp.ReceiveAsync(cts.Token).ConfigureAwait(false);
+                UdpReceiveResult result;
+                try
+                {
+                    result = await _udp.ReceiveAsync(cts.Token).ConfigureAwait(false);
+                }
+                catch (SocketException)
+                {
+                    // Windows surfaces ICMP port-unreachable on UDP ReceiveAsync
+                    // as a SocketException; treat as "no ack" and keep waiting.
+                    continue;
+                }
                 if (!result.RemoteEndPoint.Equals(_configServer)) continue;
                 RegistrationState = CsRegistrationState.Registered;
                 return true;
