@@ -95,6 +95,26 @@ public class MsgOutBufferTests
     }
 
     [Fact]
+    public void Multicast_encodes_addrFmt_4_with_group_and_member()
+    {
+        var msg = new LonMessage(
+            new LonDestination.Multicast(0, 7, 3),
+            ServiceType.Acknowledged,
+            MessageCode.NmWink,
+            ReadOnlyMemory<byte>.Empty);
+
+        var buf = MsgOutBuffer.Encode(msg);
+
+        // Service=ACKD(00)<<4 = 0x00 | addrFmt=MULTICAST(100) = 0x04
+        Assert.Equal(0x04, buf[2]);
+        Assert.Equal(0x05, buf[3]);
+        Assert.Equal(7, buf[4]);   // group
+        Assert.Equal(3, buf[5]);   // member
+        Assert.Equal(0, buf[8]);   // rx timer zero for non-REQUEST
+        Assert.Equal(MessageCode.NmWink, buf[^1]);
+    }
+
+    [Fact]
     public void NeuronId_encodes_addrFmt_3_with_marker_and_11_addr_bytes()
     {
         var nid = LonDestination.NeuronId.FromId(0, 0, new byte[] { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 });

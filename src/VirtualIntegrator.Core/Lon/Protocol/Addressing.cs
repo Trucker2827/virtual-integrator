@@ -26,4 +26,8 @@ public abstract record LonDestination
             return new NeuronId(domain, subnet, id.ToArray());
         }
     }
+
+    // Acknowledged multicast (group + member) — the group form that waits for
+    // member acknowledgments, as opposed to the simpler unacked `Group`.
+    public sealed record Multicast(byte Domain, byte GroupId, byte MemberId) : LonDestination;
 }

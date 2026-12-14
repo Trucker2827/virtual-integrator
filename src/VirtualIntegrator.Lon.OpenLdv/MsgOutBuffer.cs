@@ -48,8 +48,9 @@ public static class MsgOutBuffer
             LonDestination.Broadcast bc => ((byte)0x00, 3, (Action<byte[], int>)((buf, p) => WriteBroadcastAddressing(buf, p, bc))),
             LonDestination.Group g => ((byte)0x01, 3, (Action<byte[], int>)((buf, p) => WriteGroupAddressing(buf, p, g))),
             LonDestination.NeuronId nid => ((byte)0x03, 11, (Action<byte[], int>)((buf, p) => WriteNeuronIdAddressing(buf, p, nid, message.Service))),
+            LonDestination.Multicast mc => ((byte)0x04, 5, (Action<byte[], int>)((buf, p) => WriteMulticastAddressing(buf, p, mc, message.Service))),
             _ => throw new NotImplementedException(
-                $"Address format {message.Destination.GetType().Name} not yet encoded — SubnetNode, Broadcast, Group, and NeuronId are wired so far."),
+                $"Address format {message.Destination.GetType().Name} not yet encoded."),
         };
 
         var apduLen = 1 + message.Payload.Length;
@@ -121,5 +122,15 @@ public static class MsgOutBuffer
         buf[p + 8] = (byte)((DefaultRepeatTimerIndex << 4) | (DefaultRetryCount & 0x0F));
         buf[p + 9] = DefaultTransmitTimerIndex;
         buf[p + 10] = service == ServiceType.Request ? DefaultReceiveTimerIndex : (byte)0;
+    }
+
+    private static void WriteMulticastAddressing(byte[] buf, int p, LonDestination.Multicast mc, ServiceType service)
+    {
+        // Multicast (acknowledged group): 5 bytes [group_id][member_id][retry|repeat][tx_timer][rx_timer].
+        buf[p + 0] = mc.GroupId;
+        buf[p + 1] = mc.MemberId;
+        buf[p + 2] = (byte)((DefaultRepeatTimerIndex << 4) | (DefaultRetryCount & 0x0F));
+        buf[p + 3] = DefaultTransmitTimerIndex;
+        buf[p + 4] = service == ServiceType.Request ? DefaultReceiveTimerIndex : (byte)0;
     }
 }
