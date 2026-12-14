@@ -8,6 +8,7 @@
     <ProjectReference Include="..\..\src\VirtualIntegrator.Core\VirtualIntegrator.Core.csproj" />
     <ProjectReference Include="..\..\src\VirtualIntegrator.Lon.OpenLdv\VirtualIntegrator.Lon.OpenLdv.csproj" />
     <ProjectReference Include="..\..\src\VirtualIntegrator.OpcServer\VirtualIntegrator.OpcServer.csproj" />
+    <ProjectReference Include="..\..\src\VirtualIntegrator.Lon.Ip852\VirtualIntegrator.Lon.Ip852.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

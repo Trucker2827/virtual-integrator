@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>VirtualIntegrator.Lon.Ip852</RootNamespace>
+    <AssemblyName>VirtualIntegrator.Lon.Ip852</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VirtualIntegrator.Core\VirtualIntegrator.Core.csproj" />
+  </ItemGroup>
+</Project>
