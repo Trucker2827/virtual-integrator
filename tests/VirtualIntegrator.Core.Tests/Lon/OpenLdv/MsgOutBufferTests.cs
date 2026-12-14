@@ -77,14 +77,43 @@ public class MsgOutBufferTests
     }
 
     [Fact]
-    public void Group_destinations_still_throw()
+    public void Group_encodes_addrFmt_1_with_group_id_and_3_addr_bytes()
     {
         var msg = new LonMessage(
-            new LonDestination.Group(0, 1),
+            new LonDestination.Group(0, 42),
             ServiceType.Unacknowledged,
             MessageCode.NmWink,
             ReadOnlyMemory<byte>.Empty);
 
-        Assert.Throws<NotImplementedException>(() => MsgOutBuffer.Encode(msg));
+        var buf = MsgOutBuffer.Encode(msg);
+
+        // service=UNACKD (10<<4=0x20), addrFmt=GROUP (001) → 0x21
+        Assert.Equal(0x21, buf[2]);
+        Assert.Equal(0x03, buf[3]);
+        Assert.Equal(42, buf[4]);
+        Assert.Equal(MessageCode.NmWink, buf[^1]);
+    }
+
+    [Fact]
+    public void NeuronId_encodes_addrFmt_3_with_marker_and_11_addr_bytes()
+    {
+        var nid = LonDestination.NeuronId.FromId(0, 0, new byte[] { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 });
+        var msg = new LonMessage(
+            nid,
+            ServiceType.Request,
+            MessageCode.NmQueryId,
+            ReadOnlyMemory<byte>.Empty);
+
+        var buf = MsgOutBuffer.Encode(msg);
+
+        // service=REQUEST (11<<4=0x30), addrFmt=NEURON_ID (011) → 0x33
+        Assert.Equal(0x33, buf[2]);
+        Assert.Equal(0x0B, buf[3]);
+        Assert.Equal(0x00, buf[4]); // subnet
+        Assert.Equal(0x01, buf[5]); // neuron-id marker
+        Assert.Equal(new byte[] { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 }, buf[6..12]);
+        // Receive-timer byte must be non-zero for REQUEST service
+        Assert.NotEqual(0, buf[14]);
+        Assert.Equal(MessageCode.NmQueryId, buf[^1]);
     }
 }

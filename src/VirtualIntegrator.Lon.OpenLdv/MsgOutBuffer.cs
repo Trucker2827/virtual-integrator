@@ -46,8 +46,10 @@ public static class MsgOutBuffer
         {
             LonDestination.SubnetNode sn => ((byte)0x02, 5, (Action<byte[], int>)((buf, p) => WriteSubnetNodeAddressing(buf, p, sn, message.Service))),
             LonDestination.Broadcast bc => ((byte)0x00, 3, (Action<byte[], int>)((buf, p) => WriteBroadcastAddressing(buf, p, bc))),
+            LonDestination.Group g => ((byte)0x01, 3, (Action<byte[], int>)((buf, p) => WriteGroupAddressing(buf, p, g))),
+            LonDestination.NeuronId nid => ((byte)0x03, 11, (Action<byte[], int>)((buf, p) => WriteNeuronIdAddressing(buf, p, nid, message.Service))),
             _ => throw new NotImplementedException(
-                $"Address format {message.Destination.GetType().Name} not yet encoded — SubnetNode and Broadcast are wired so far."),
+                $"Address format {message.Destination.GetType().Name} not yet encoded — SubnetNode, Broadcast, Group, and NeuronId are wired so far."),
         };
 
         var apduLen = 1 + message.Payload.Length;
@@ -100,5 +102,24 @@ public static class MsgOutBuffer
         buf[p + 0] = bc.Subnet;
         buf[p + 1] = (byte)((DefaultRepeatTimerIndex << 4) | (DefaultRetryCount & 0x0F));
         buf[p + 2] = DefaultTransmitTimerIndex;
+    }
+
+    private static void WriteGroupAddressing(byte[] buf, int p, LonDestination.Group g)
+    {
+        // Group: 3 bytes [group_id][retry|repeat][tx_timer].
+        buf[p + 0] = g.GroupId;
+        buf[p + 1] = (byte)((DefaultRepeatTimerIndex << 4) | (DefaultRetryCount & 0x0F));
+        buf[p + 2] = DefaultTransmitTimerIndex;
+    }
+
+    private static void WriteNeuronIdAddressing(byte[] buf, int p, LonDestination.NeuronId nid, ServiceType service)
+    {
+        // NeuronId: 11 bytes [subnet][0x01 marker][6-byte neuron_id][retry|repeat][tx_timer][rx_timer].
+        buf[p + 0] = nid.Subnet;
+        buf[p + 1] = 0x01;
+        nid.Id.CopyTo(buf, p + 2);
+        buf[p + 8] = (byte)((DefaultRepeatTimerIndex << 4) | (DefaultRetryCount & 0x0F));
+        buf[p + 9] = DefaultTransmitTimerIndex;
+        buf[p + 10] = service == ServiceType.Request ? DefaultReceiveTimerIndex : (byte)0;
     }
 }
