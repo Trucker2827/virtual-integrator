@@ -51,7 +51,6 @@ public class OleGraphicReaderTests
         using var root = RootStorage.Create(path);
         using var stream = root.CreateStream(streamName);
         stream.Write(data, 0, data.Length);
-        root.Commit();
     }
 
     private static byte[] BuildGraphicsStream()

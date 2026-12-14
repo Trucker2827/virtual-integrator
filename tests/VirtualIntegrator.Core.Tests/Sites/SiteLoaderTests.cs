@@ -43,6 +43,5 @@ public class SiteLoaderTests
         using var root = RootStorage.Create(path);
         using var stream = root.CreateStream("Graphics");
         stream.Write(new byte[] { 0x00 }, 0, 1);
-        root.Commit();
     }
 }
