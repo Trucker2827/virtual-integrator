@@ -18,7 +18,7 @@ public sealed class OpenLdvChannel : ILonChannel
         return new OpenLdvChannel { _handle = handle };
     }
 
-    public async IAsyncEnumerable<LonAddress> ScanAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    public async IAsyncEnumerable<LonSource> ScanAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {
         var query = new LonMessage(
             new LonDestination.Broadcast(0, 0),
@@ -30,7 +30,7 @@ public sealed class OpenLdvChannel : ILonChannel
             NativeMethods.Write(_handle, outBuf, outBuf.Length),
             "ldv_write(QueryId broadcast) failed");
 
-        var seen = new HashSet<LonAddress>();
+        var seen = new HashSet<LonSource>();
         var deadline = DateTime.UtcNow.AddSeconds(3);
         var inBuf = new byte[256];
         while (!ct.IsCancellationRequested && DateTime.UtcNow < deadline)
@@ -62,11 +62,9 @@ public sealed class OpenLdvChannel : ILonChannel
             {
                 continue;
             }
-            if (msg.Source is not LonSource.SubnetNode sn) continue;
-            var addr = sn.ToAddress();
-            if (seen.Add(addr))
+            if (seen.Add(msg.Source))
             {
-                yield return addr;
+                yield return msg.Source;
             }
         }
     }
