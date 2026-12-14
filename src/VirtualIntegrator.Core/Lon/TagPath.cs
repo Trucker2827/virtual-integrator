@@ -1,7 +1,7 @@
-namespace VirtualIntegrator.OpcServer;
+namespace VirtualIntegrator.Core.Lon;
 
-// OPC item path convention for v1: "<subnet>/<node>/<nvIndex>" (decimal).
-// Example: "2/3/5" → subnet 2, node 3, NV index 5.
+// Network variable item path convention for v1: "<subnet>/<node>/<nvIndex>"
+// (decimal). Example: "2/3/5" → subnet 2, node 3, NV index 5.
 // Future: richer paths like "building/floor/device/nv-name" via a catalog.
 public readonly record struct TagPath(byte Subnet, byte Node, int NvIndex)
 {
@@ -19,6 +19,8 @@ public readonly record struct TagPath(byte Subnet, byte Node, int NvIndex)
         result = new TagPath(s, n, i);
         return true;
     }
+
+    public LonAddress ToAddress() => new(0, Subnet, Node);
 
     public override string ToString() => $"{Subnet}/{Node}/{NvIndex}";
 }

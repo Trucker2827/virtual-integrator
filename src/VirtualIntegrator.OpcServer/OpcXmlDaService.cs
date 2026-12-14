@@ -1,4 +1,5 @@
 using System.Reflection;
+using VirtualIntegrator.Core.Lon;
 using VirtualIntegrator.OpcServer.Contracts;
 
 namespace VirtualIntegrator.OpcServer;

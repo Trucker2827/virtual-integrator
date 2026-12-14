@@ -1,4 +1,4 @@
-using VirtualIntegrator.OpcServer;
+using VirtualIntegrator.Core.Lon;
 using Xunit;
 
 namespace VirtualIntegrator.Core.Tests.OpcServer;
@@ -22,10 +22,17 @@ public class TagPathTests
     [InlineData("1/2/3/4")]
     [InlineData("a/2/3")]
     [InlineData("1/2/-1")]
-    [InlineData("1/2/16384")]   // NV index must fit in 14 bits
-    [InlineData("256/0/0")]      // subnet overflow
+    [InlineData("1/2/16384")]
+    [InlineData("256/0/0")]
     public void TryParse_rejects_malformed_paths(string path)
     {
         Assert.False(TagPath.TryParse(path, out _));
+    }
+
+    [Fact]
+    public void ToAddress_uses_domain_zero()
+    {
+        _ = TagPath.TryParse("3/7/42", out var t);
+        Assert.Equal(new LonAddress(0, 3, 7), t.ToAddress());
     }
 }

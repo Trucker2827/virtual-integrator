@@ -1,4 +1,4 @@
-namespace VirtualIntegrator.OpcServer;
+namespace VirtualIntegrator.Core.Lon;
 
 // Back-end that knows how to read / write network variable values for an OPC
 // item path. A null implementation is registered by default so the server
