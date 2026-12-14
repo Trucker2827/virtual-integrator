@@ -27,5 +27,10 @@ siteOpen.SetHandler((string path) => SiteCommands.Open(path), sitePathArg);
 
 var site = new Command("site", "Site / project operations") { siteOpen };
 
-var root = new RootCommand("Virtual Integrator CLI") { lon, site };
+var xifPathArg = new Argument<string>("path", "Path to a LonMark .xif file.");
+var xifInfo = new Command("info", "Parse a XIF file and print device identity + variable count.") { xifPathArg };
+xifInfo.SetHandler((string path) => XifCommands.Info(path), xifPathArg);
+var xif = new Command("xif", "XIF (LonMark External Interface File) operations") { xifInfo };
+
+var root = new RootCommand("Virtual Integrator CLI") { lon, site, xif };
 return await root.InvokeAsync(args);
