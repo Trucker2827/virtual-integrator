@@ -6,4 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\VirtualIntegrator.Core\VirtualIntegrator.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="VirtualIntegrator.Core.Tests" />
+  </ItemGroup>
 </Project>
