@@ -40,32 +40,38 @@ public sealed class TreeNodeViewModel
 
     private static TreeNodeViewModel FromPage(GraphicPage p)
     {
-        var objBreakdown = p.Objects
-            .GroupBy(o => o.ClassName)
-            .OrderByDescending(g => g.Count())
-            .Select(g => $"{g.Key} × {g.Count()}");
         var details =
             $"Path: {p.Path}\n" +
             $"Kind: {p.Kind}\n" +
             $"Embedded images: {p.EmbeddedImages.Count}\n" +
             $"Labels: {p.Labels.Count}\n" +
             $"Object classes: {string.Join(", ", p.ObjectClasses)}\n" +
-            $"Object instances ({p.Objects.Count}): {string.Join(", ", objBreakdown)}";
+            FormatObjects(p.Objects);
         return new TreeNodeViewModel(p.Name, "Page", details, Array.Empty<TreeNodeViewModel>(), FirstImageBytes(p.EmbeddedImages));
     }
 
     private static TreeNodeViewModel FromDevice(DeviceInstance d)
     {
-        var objBreakdown = d.Objects
-            .GroupBy(o => o.ClassName)
-            .OrderByDescending(g => g.Count())
-            .Select(g => $"{g.Key} × {g.Count()}");
         var details =
             $"Path: {d.Path}\n" +
             $"Embedded images: {d.EmbeddedImages.Count}\n" +
             $"Labels: {d.Labels.Count}\n" +
-            $"Object instances ({d.Objects.Count}): {string.Join(", ", objBreakdown)}";
+            FormatObjects(d.Objects);
         return new TreeNodeViewModel(d.Name, "Device", details, Array.Empty<TreeNodeViewModel>(), FirstImageBytes(d.EmbeddedImages));
+    }
+
+    private static string FormatObjects(IReadOnlyList<OleGraphObject> objects)
+    {
+        if (objects.Count == 0) return "Object instances: (none)";
+        var breakdown = string.Join(", ", objects
+            .GroupBy(o => o.ClassName)
+            .OrderByDescending(g => g.Count())
+            .Select(g => $"{g.Key} × {g.Count()}"));
+        var preview = string.Join(
+            "\n",
+            objects.Take(6).Select(o => $"  +{o.StreamOffset,6:D} {o.ClassName,-18} body={o.BodyLength,5}B  hex={o.BodyPreviewHex}"));
+        var more = objects.Count > 6 ? $"\n  … ({objects.Count - 6} more)" : string.Empty;
+        return $"Object instances ({objects.Count}): {breakdown}\n{preview}{more}";
     }
 
     private static byte[]? FirstImageBytes(IReadOnlyList<CarvedImage> images) =>

@@ -46,9 +46,15 @@ public static class OleGraphicReader
     // alphanumeric or underscore, length 4..64. This is tighter than the
     // free-form ASCII scan in ScanAscii() so we only pick up real object
     // instances, not labels that happen to begin with 'C'.
+    //
+    // Returns objects with `BodyLength` computed as the span from this object's
+    // marker to the next marker (or end of stream). The body itself is the
+    // opaque per-object serialization — decoding x/y/width/height from it is
+    // the next step and will require empirical analysis across real site files.
     private static List<OleGraphObject> ScanObjectMarkers(byte[] buf)
     {
-        var list = new List<OleGraphObject>();
+        // Pass 1: raw marker positions.
+        var raw = new List<(string Name, int Offset, ushort Schema, int NameLen)>();
         for (int i = 0; i <= buf.Length - 8; i++)
         {
             if (buf[i] != 0xFF || buf[i + 1] != 0xFF) continue;
@@ -73,10 +79,25 @@ public static class OleGraphicReader
             if (!ok) continue;
 
             var name = System.Text.Encoding.ASCII.GetString(buf, nameStart, nameLen);
-            list.Add(new OleGraphObject(name, i, schema));
-            // Advance past the marker + name — schema doesn't include per-object body size,
-            // so we can't skip the whole object; +5+nameLen avoids rematching the current marker.
+            raw.Add((name, i, schema, nameLen));
             i += 5 + nameLen;
+        }
+
+        // Pass 2: body length + preview from each marker to the next.
+        var list = new List<OleGraphObject>(raw.Count);
+        for (int i = 0; i < raw.Count; i++)
+        {
+            var (name, offset, schema, nameLen) = raw[i];
+            var end = i + 1 < raw.Count ? raw[i + 1].Offset : buf.Length;
+            var bodyLength = end - offset;
+
+            var postNameOffset = offset + 6 + nameLen;
+            var previewLen = Math.Min(16, buf.Length - postNameOffset);
+            var preview = previewLen > 0
+                ? Convert.ToHexString(buf, postNameOffset, previewLen)
+                : string.Empty;
+
+            list.Add(new OleGraphObject(name, offset, schema, bodyLength, preview));
         }
         return list;
     }

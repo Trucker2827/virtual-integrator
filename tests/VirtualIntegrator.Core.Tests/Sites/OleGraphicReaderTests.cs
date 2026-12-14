@@ -74,6 +74,11 @@ public class OleGraphicReaderTests
             Assert.Equal(0, objects[0].Schema);
             Assert.Equal("CRectOb", objects[1].ClassName);
             Assert.Equal(2, objects[1].Schema);
+            // Body spans from marker start to next marker (or end).
+            Assert.Equal(objects[1].StreamOffset - objects[0].StreamOffset, objects[0].BodyLength);
+            // Preview is the first (up to) 16 body bytes immediately after the class name.
+            // Object 1 body right after "CHyperFrameOb" starts with 02 CD CD BA then 0xFFFF marker of object 2.
+            Assert.StartsWith("02CDCDBA", objects[0].BodyPreviewHex);
         }
         finally
         {
