@@ -8,13 +8,15 @@ public sealed class TreeNodeViewModel
     public string Name { get; }
     public string Kind { get; }
     public string Details { get; }
+    public byte[]? PreviewBytes { get; }
     public ObservableCollection<TreeNodeViewModel> Children { get; }
 
-    public TreeNodeViewModel(string name, string kind, string details, IEnumerable<TreeNodeViewModel> children)
+    public TreeNodeViewModel(string name, string kind, string details, IEnumerable<TreeNodeViewModel> children, byte[]? previewBytes = null)
     {
         Name = name;
         Kind = kind;
         Details = details;
+        PreviewBytes = previewBytes;
         Children = new ObservableCollection<TreeNodeViewModel>(children);
     }
 
@@ -39,12 +41,15 @@ public sealed class TreeNodeViewModel
     private static TreeNodeViewModel FromPage(GraphicPage p)
     {
         var details = $"Path: {p.Path}\nKind: {p.Kind}\nEmbedded images: {p.EmbeddedImages.Count}\nLabels: {p.Labels.Count}\nObject classes: {string.Join(", ", p.ObjectClasses)}";
-        return new TreeNodeViewModel(p.Name, "Page", details, Array.Empty<TreeNodeViewModel>());
+        return new TreeNodeViewModel(p.Name, "Page", details, Array.Empty<TreeNodeViewModel>(), FirstImageBytes(p.EmbeddedImages));
     }
 
     private static TreeNodeViewModel FromDevice(DeviceInstance d)
     {
         var details = $"Path: {d.Path}\nEmbedded images: {d.EmbeddedImages.Count}\nLabels: {d.Labels.Count}";
-        return new TreeNodeViewModel(d.Name, "Device", details, Array.Empty<TreeNodeViewModel>());
+        return new TreeNodeViewModel(d.Name, "Device", details, Array.Empty<TreeNodeViewModel>(), FirstImageBytes(d.EmbeddedImages));
     }
+
+    private static byte[]? FirstImageBytes(IReadOnlyList<CarvedImage> images) =>
+        images.Count > 0 ? images[0].Bytes.ToArray() : null;
 }

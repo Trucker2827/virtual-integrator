@@ -50,6 +50,14 @@
                      FontSize="20" FontWeight="SemiBold" />
           <TextBlock Text="{Binding SelectedNode.Kind, FallbackValue=''}"
                      Opacity="0.6" />
+          <Border BorderBrush="#20000000" BorderThickness="1" CornerRadius="4" Padding="8"
+                  Background="#10000000"
+                  IsVisible="{Binding HasPreview}">
+            <Image Source="{Binding SelectedPreview}"
+                   MaxWidth="400" MaxHeight="400"
+                   Stretch="Uniform"
+                   HorizontalAlignment="Left" />
+          </Border>
           <Border BorderBrush="#20000000" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,8,0,0">
             <TextBlock Text="{Binding SelectedDetails}"
                        TextWrapping="Wrap"
