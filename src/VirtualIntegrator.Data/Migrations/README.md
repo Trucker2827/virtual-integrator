@@ -1,8 +1,12 @@
 # EF Core migrations
 
 The initial schema is defined by the entity classes in `../Entities/` and the
-model configuration in `../VirtualIntegratorDbContext.cs`. Migrations are
-generated via the `dotnet ef` tooling — they are **not** hand-authored.
+model configuration in `../VirtualIntegratorDbContext.cs`.
+
+The `20261214000000_Initial` migration was **hand-written** in this repo because
+the dev workstation holding the original Circon install is Windows 7, which
+cannot host the .NET 8 SDK (and therefore `dotnet ef`). Future migrations should
+be generated via the normal tooling and will overwrite the model snapshot.
 
 ## First-time setup
 
@@ -14,11 +18,7 @@ generated via the `dotnet ef` tooling — they are **not** hand-authored.
    ```
    dotnet tool install --global dotnet-ef --version 8.*
    ```
-3. Generate the initial migration:
-   ```
-   dotnet ef migrations add Initial --project src/VirtualIntegrator.Data
-   ```
-4. Apply it:
+3. Apply the initial migration:
    ```
    dotnet ef database update --project src/VirtualIntegrator.Data
    ```
