@@ -90,6 +90,55 @@ public class Ip852ChannelTests
     }
 
     [Fact]
+    public async Task RegisterAsync_sends_type_0x63_and_marks_Registered_on_any_CS_reply()
+    {
+        using var cs = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var csEp = (IPEndPoint)cs.Client.LocalEndPoint!;
+
+        var channel = new Ip852Channel(
+            new IPEndPoint(IPAddress.Loopback, 0), csEp,
+            sourceSubnet: 7, sourceNode: 11);
+
+        Assert.Equal(CsRegistrationState.NotRegistered, channel.RegistrationState);
+
+        var ackTask = Task.Run(async () =>
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            var r = await cs.ReceiveAsync(cts.Token);
+            Assert.Equal(Ip852Channel.CsPacketTypeDeviceRegistration, r.Buffer[0]);
+            Assert.Equal(7, r.Buffer[2]);
+            Assert.Equal(11, r.Buffer[3]);
+            await cs.SendAsync(new byte[] { 0x63, 0x02, 0x00 }, r.RemoteEndPoint);
+        });
+
+        var ok = await channel.RegisterAsync(TimeSpan.FromSeconds(2));
+        await ackTask;
+
+        Assert.True(ok);
+        Assert.Equal(CsRegistrationState.Registered, channel.RegistrationState);
+
+        await channel.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task RegisterAsync_times_out_to_Failed_when_CS_is_silent()
+    {
+        // Send to a port nobody listens on — reliably times out.
+        var deadEp = new IPEndPoint(IPAddress.Loopback, 1);
+
+        var channel = new Ip852Channel(
+            new IPEndPoint(IPAddress.Loopback, 0), deadEp);
+
+        var ok = await channel.RegisterAsync(TimeSpan.FromMilliseconds(250));
+
+        Assert.False(ok);
+        Assert.Equal(CsRegistrationState.Failed, channel.RegistrationState);
+        Assert.NotNull(channel.RegistrationError);
+
+        await channel.DisposeAsync();
+    }
+
+    [Fact]
     public async Task Sequence_counter_increments_per_send()
     {
         using var peer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
