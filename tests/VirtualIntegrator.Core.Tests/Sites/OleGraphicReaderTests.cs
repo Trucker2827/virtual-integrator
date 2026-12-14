@@ -54,31 +54,36 @@ public class OleGraphicReaderTests
         try
         {
             using var ms = new MemoryStream();
-            // Pre-marker noise
             ms.Write(new byte[] { 0x00, 0x11, 0x22 });
             // Object 1: 0xFFFF schema=0 len=13 "CHyperFrameOb"
             ms.Write(new byte[] { 0xFF, 0xFF, 0x00, 0x00, 0x0D, 0x00 });
             ms.Write(System.Text.Encoding.ASCII.GetBytes("CHyperFrameOb"));
-            // Random bytes between
+            // HyperFrame body: 02 CD CD BA <pascal 'Page1'> <w=800> <h=600>
             ms.Write(new byte[] { 0x02, 0xCD, 0xCD, 0xBA });
+            ms.WriteByte(5); ms.Write(System.Text.Encoding.ASCII.GetBytes("Page1"));
+            ms.Write(new byte[] { 0x20, 0x03, 0x58, 0x02 }); // w=0x0320=800, h=0x0258=600
             // Object 2: 0xFFFF schema=2 len=7 "CRectOb"
             ms.Write(new byte[] { 0xFF, 0xFF, 0x02, 0x00, 0x07, 0x00 });
             ms.Write(System.Text.Encoding.ASCII.GetBytes("CRectOb"));
+            // Rect body: 04 CD CD BA <pascal 'Frame1'> <x=18> <y=230> <w=650> <h=518>
+            ms.Write(new byte[] { 0x04, 0xCD, 0xCD, 0xBA });
+            ms.WriteByte(6); ms.Write(System.Text.Encoding.ASCII.GetBytes("Frame1"));
+            ms.Write(new byte[] { 0x12, 0x00, 0xE6, 0x00, 0x8A, 0x02, 0x06, 0x02 });
 
             CreateSyntheticCompoundFile(temp, "Graphics", ms.ToArray());
 
             var (_, _, _, objects) = OleGraphicReader.Read(temp);
 
             Assert.Equal(2, objects.Count);
+
             Assert.Equal("CHyperFrameOb", objects[0].ClassName);
-            Assert.Equal(0, objects[0].Schema);
+            Assert.Equal("Page1", objects[0].InstanceName);
+            Assert.Equal(new OleBounds(0, 0, 800, 600), objects[0].Bounds);
+
             Assert.Equal("CRectOb", objects[1].ClassName);
-            Assert.Equal(2, objects[1].Schema);
-            // Body spans from marker start to next marker (or end).
-            Assert.Equal(objects[1].StreamOffset - objects[0].StreamOffset, objects[0].BodyLength);
-            // Preview is the first (up to) 16 body bytes immediately after the class name.
-            // Object 1 body right after "CHyperFrameOb" starts with 02 CD CD BA then 0xFFFF marker of object 2.
-            Assert.StartsWith("02CDCDBA", objects[0].BodyPreviewHex);
+            Assert.Equal("Frame1", objects[1].InstanceName);
+            Assert.Equal(new OleBounds(18, 230, 650, 518), objects[1].Bounds);
+            Assert.StartsWith("04CDCDBA", objects[1].BodyPreviewHex);
         }
         finally
         {

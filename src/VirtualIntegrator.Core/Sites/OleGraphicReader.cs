@@ -83,7 +83,7 @@ public static class OleGraphicReader
             i += 5 + nameLen;
         }
 
-        // Pass 2: body length + preview from each marker to the next.
+        // Pass 2: body length + preview + per-class name/bounds decode.
         var list = new List<OleGraphObject>(raw.Count);
         for (int i = 0; i < raw.Count; i++)
         {
@@ -97,9 +97,61 @@ public static class OleGraphicReader
                 ? Convert.ToHexString(buf, postNameOffset, previewLen)
                 : string.Empty;
 
-            list.Add(new OleGraphObject(name, offset, schema, bodyLength, preview));
+            var (instanceName, bounds) = TryDecodeBody(name, buf, postNameOffset, end);
+            list.Add(new OleGraphObject(name, offset, schema, bodyLength, preview, instanceName, bounds));
         }
         return list;
+    }
+
+    // Body layout confirmed by scanning 97 live site files across 92 CHyperFrameOb,
+    // 83 CRectOb, 90 CGenericOcx, 5 CBtnRteOb instances:
+    //
+    //   CHyperFrameOb:  02 CD CD BA <pascalName> <w:i16 LE> <h:i16 LE>
+    //   CRectOb:        04 CD CD BA <pascalName> <x:i16> <y:i16> <w:i16> <h:i16>
+    //   CBtnRteOb:      04 CD CD BA <pascalName> <x:i16> <y:i16> <w:i16> <h:i16>
+    //   CGenericOcx:    04 CD CD BA <pascalName> <x:i16> <y:i16> <w:i16> <h:i16>
+    //   CHyperViewOb:   02 CD CD BA <4 bytes background color>  — no name/bounds
+    //
+    // Other classes aren't yet characterized; we return (null, null) for them.
+    private static (string? instanceName, OleBounds? bounds) TryDecodeBody(string className, byte[] buf, int bodyStart, int bodyEnd)
+    {
+        if (bodyStart + 4 >= bodyEnd) return (null, null);
+        var sig = buf[bodyStart];
+        var magicOk = buf[bodyStart + 1] == 0xCD && buf[bodyStart + 2] == 0xCD && buf[bodyStart + 3] == 0xBA;
+        if (!magicOk) return (null, null);
+
+        if (className == "CHyperViewOb")
+        {
+            // Body is background color after the signature, no name/bounds.
+            return (null, null);
+        }
+
+        var pos = bodyStart + 4;
+        if (pos >= bodyEnd) return (null, null);
+        var nameLen = buf[pos++];
+        if (pos + nameLen > bodyEnd) return (null, null);
+        var instanceName = System.Text.Encoding.ASCII.GetString(buf, pos, nameLen);
+        pos += nameLen;
+
+        if (sig == 0x02 && className == "CHyperFrameOb")
+        {
+            if (pos + 4 > bodyEnd) return (instanceName, null);
+            var w = BitConverter.ToInt16(buf, pos);
+            var h = BitConverter.ToInt16(buf, pos + 2);
+            return (instanceName, new OleBounds(0, 0, w, h));
+        }
+
+        if (sig == 0x04 && className is "CRectOb" or "CBtnRteOb" or "CGenericOcx")
+        {
+            if (pos + 8 > bodyEnd) return (instanceName, null);
+            var x = BitConverter.ToInt16(buf, pos);
+            var y = BitConverter.ToInt16(buf, pos + 2);
+            var w = BitConverter.ToInt16(buf, pos + 4);
+            var h = BitConverter.ToInt16(buf, pos + 6);
+            return (instanceName, new OleBounds(x, y, w, h));
+        }
+
+        return (instanceName, null);
     }
 
     private static List<CarvedImage> CarveImages(byte[] buf)

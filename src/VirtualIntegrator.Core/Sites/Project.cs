@@ -41,7 +41,16 @@ public sealed record OleGraphObject(
     int StreamOffset,
     ushort Schema,
     int BodyLength,
-    string BodyPreviewHex);
+    string BodyPreviewHex,
+    string? InstanceName = null,
+    OleBounds? Bounds = null);
+
+// Decoded bounding box in the object's own coordinate space (pixels in the
+// original Circon editor, as confirmed empirically across the Duke Realty
+// site: typical ranges 0..2000 for x/y and 10..1000 for w/h). Null when the
+// class body doesn't carry a bounding box (e.g. CHyperFrameOb carries a size
+// only — encoded there as (0, 0, w, h) — and CHyperViewOb carries a color).
+public readonly record struct OleBounds(short X, short Y, short Width, short Height);
 
 public enum GraphicKind { Vbd, Sub, Fpt }
 public enum ImageKind { Png, Jpeg, Gif, Bmp }

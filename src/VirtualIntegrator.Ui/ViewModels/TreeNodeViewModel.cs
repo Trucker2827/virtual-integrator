@@ -69,7 +69,14 @@ public sealed class TreeNodeViewModel
             .Select(g => $"{g.Key} × {g.Count()}"));
         var preview = string.Join(
             "\n",
-            objects.Take(6).Select(o => $"  +{o.StreamOffset,6:D} {o.ClassName,-18} body={o.BodyLength,5}B  hex={o.BodyPreviewHex}"));
+            objects.Take(6).Select(o =>
+            {
+                var geom = o.Bounds is { } b
+                    ? $"  [{b.X},{b.Y} {b.Width}×{b.Height}]"
+                    : "  [bounds n/a]";
+                var nm = o.InstanceName is { Length: > 0 } ? $" '{o.InstanceName}'" : "";
+                return $"  +{o.StreamOffset,6:D} {o.ClassName,-18}{nm}{geom}  body={o.BodyLength}B";
+            }));
         var more = objects.Count > 6 ? $"\n  … ({objects.Count - 6} more)" : string.Empty;
         return $"Object instances ({objects.Count}): {breakdown}\n{preview}{more}";
     }
