@@ -24,14 +24,15 @@ Public repo: **https://github.com/Trucker2827/virtual-integrator**
 
 ```
 src/
-  VirtualIntegrator.Core/          Domain + Sites/ (Project, Subsystem, GraphicPage, DeviceInstance, CarvedImage, OleGraphObject, OleBounds, SiteLoader, OleGraphicReader using OpenMcdf 3) + Lon/ (LonAddress, ILonChannel) + Lon/Protocol/ (ServiceType, LonDestination incl Multicast, MessageCode, LonMessage, LonInboundMessage, InboundKind, LonSource {SubnetNode, NeuronId})
+  VirtualIntegrator.Core/          Domain + Sites/ (Project, Subsystem, GraphicPage, DeviceInstance, CarvedImage, OleGraphObject+OleBounds with decoded name+bounds, SiteLoader, OleGraphicReader using OpenMcdf 3) + Lon/ (LonAddress, ILonChannel, INvSource+NullNvSource, TagPath) + Lon/Protocol/ (all addr fmts incl Multicast, LonMessage/In/Source) + Xif/ (XifParser, XifDocument) + Snvt/ (SnvtDefinition, 15-entry SnvtLibrary, big-endian SnvtCodec)
   VirtualIntegrator.Data/          EF Core + Postgres entities + DbContext + DesignTimeDbContextFactory + hand-written Initial migration + model snapshot
-  VirtualIntegrator.Lon.OpenLdv/   Windows-only ILonChannel impl via P/Invoke to OpenLDV.dll — MsgOutBuffer (all 5 addr fmts) + MsgInBuffer (SubnetNode + NeuronId sources) + working ScanAsync + ReadNvAsync request/response correlation
-  VirtualIntegrator.OpcServer/     ASP.NET Core 8 + SoapCore — OPC XML-DA 1.0 SOAP endpoint at /opc; GetStatus returns real server-state payload, other 6 operations stubbed
-  VirtualIntegrator.Ui/            Avalonia 11.2 shell — TreeView + GridSplitter + detail pane with thumbnail preview, Canvas-based floor-plan renderer (decoded OLE bounds → coloured rectangles), File → Open Site folder picker
-  VirtualIntegrator.Cli/           System.CommandLine: `vi lon scan|read|write`, `vi site open`
+  VirtualIntegrator.Lon.OpenLdv/   Windows-only ILonChannel via P/Invoke to OpenLDV.dll — MsgOutBuffer (all 5 addr fmts), MsgInBuffer (SubnetNode + NeuronId sources), ScanAsync, ReadNvAsync request/response correlation, OpenLdvNvSource bridging ILonChannel → INvSource
+  VirtualIntegrator.Lon.Ip852/     Cross-platform CEA-852 transport skeleton — Ip852Header record, Ip852FrameCodec (16-byte header + extended + inner PDU), Ip852Channel : ILonChannel (UDP socket wired; Scan/Read/Write throw NotImplemented pending CS handshake + inner L2 PDU encoder)
+  VirtualIntegrator.OpcServer/     ASP.NET Core 8 + SoapCore — OPC XML-DA 1.0 SOAP endpoint at /opc. Wired: GetStatus, Read, Write (through INvSource), Subscribe / SubscriptionPolledRefresh / SubscriptionCancel (poll-driven via SubscriptionStore). Browse / GetProperties still stubbed. Program.cs registers OpenLdvNvSource when VI_LON_DEVICE is set on Windows, else NullNvSource.
+  VirtualIntegrator.Ui/            Avalonia 11.2 shell — TreeView + GridSplitter + detail pane with thumbnail preview, pan+Ctrl-wheel-zoom Canvas floor-plan renderer with per-shape labels (decoded OLE bounds → coloured rectangles), File → Open Site folder picker
+  VirtualIntegrator.Cli/           System.CommandLine: `vi lon scan|read|write`, `vi site open`, `vi xif info`, `vi snvt list|decode`
 tests/
-  VirtualIntegrator.Core.Tests/    xunit: LonAddress, LonMessage builders, OleGraphicReader (synthetic .vbd incl. decoded bounds), SiteLoader, MsgOutBuffer (5 addr fmts), MsgInBuffer (SubnetNode + NeuronId sources + error cases), OpenLdvChannel response-matcher
+  VirtualIntegrator.Core.Tests/    xunit across LonAddress / LonMessage builders / OleGraphicReader (incl. decoded name+bounds) / SiteLoader / MsgOutBuffer (5 addr fmts) / MsgInBuffer (SubnetNode + NeuronId + error cases) / Response matcher / Ip852FrameCodec (round-trip + error) / TagPath / SubscriptionStore / XifParser / SnvtCodec
 docs/legacy-research/
   lontalk-protocol.md              Plan for reimplementing CEA-709 / CEA-852
   lontalk-phase0-findings.md       Free specs, reference impls, patent status, hardware
@@ -40,23 +41,26 @@ compose.yml                        Postgres 16-alpine for local dev
 .github/workflows/ci.yml           Matrix: ubuntu/macos/windows — builds + tests on every push
 ```
 
-Pending modules: `VirtualIntegrator.Lon.Ip852` (CEA-852 cross-platform transport).
+All planned modules now exist. Remaining work is filling in TODOs within them.
 
 ## Status at latest commit
 
-Latest: **`18ce949`** — `feat(ui): render decoded OLE bounds as colored rectangles on a Canvas` (building on `6b9d7e5` empirical position decoder). CI green on ubuntu/macos/windows.
+Latest: **`e2f895c`** — `chore(ci): suppress CA1720` finishing the SNVT library + codec series. CI green on ubuntu/macos/windows.
 
 What works end-to-end on a Win 10+ / Mac / Linux dev box with the .NET 8 SDK:
 
 - `dotnet build` → clean
 - `dotnet test` → all xunit tests pass
-- `vi site open <path-to-vi/>` → prints the subsystem tree with page/device/image counts
-- `vi` GUI → File → Open Site folder picker loads the Duke Realty site; TreeView shows Project → Subsystem → Page / Device; selecting a Page draws the decoded floor plan as coloured rectangles on a Canvas (CRectOb blue, CGenericOcx amber, CBtnRteOb red), plus thumbnail + text details underneath
-- OLE body decoder recovers each object's **instance name** and **bounding box** empirically verified against 92 CHyperFrameOb / 83 CRectOb / 90 CGenericOcx / 5 CBtnRteOb instances in the Duke Realty project
-- **`vi lon scan --device LON1`** (Windows + OpenLDV + attached Echelon USB) → encodes a `NmQueryId` broadcast, polls `ldv_read` for 3 s, decodes replies via `MsgInBuffer`, yields `LonSource` for each respondent (SubnetNode OR unconfigured NeuronId — commissioning flow covered)
-- **`vi lon write <d/s/n> <nvIndex> <hex>`** → encodes `NvUpdate` via `MsgOutBuffer.Encode` → `ldv_write`
-- **`vi lon read <d/s/n> <nvIndex>`** → encodes `NvFetch` REQUEST, writes, polls `ldv_read`, matches response via `IsResponseFrom(expectedSource)`, returns payload bytes; 3 s timeout → `TimeoutException`
-- OPC server runs via `dotnet run --project src/VirtualIntegrator.OpcServer` on http://localhost:5080; `GET /` tiny service index, `GET /status` quick sanity, SOAP endpoint at `/opc` (GetStatus works end-to-end, other 6 ops return `NotImplementedException`)
+- **UI:** `vi` GUI → File → Open Site folder picker loads the Duke Realty site. TreeView shows Project → Subsystem → Page / Device; selecting a Page draws the decoded floor plan as labelled rectangles on a Canvas (CRectOb blue, CGenericOcx amber, CBtnRteOb red). Pan via scrollbars; **Ctrl+Wheel to zoom** (10%–800%) with a Reset button. Thumbnail + text detail underneath.
+- **CLI:** `vi site open`, `vi lon scan|read|write`, `vi xif info`, `vi snvt list|decode`
+- **LonTalk channel (Windows + OpenLDV + attached Echelon USB):** `vi lon scan --device LON1` encodes a NmQueryId broadcast, decodes replies via MsgInBuffer, yields LonSource (SubnetNode OR unconfigured NeuronId). `vi lon write` encodes NvUpdate → ldv_write. `vi lon read` encodes NvFetch REQUEST, polls ldv_read, matches response via IsResponseFrom(expectedSource), returns payload (3 s timeout).
+- **OPC XML-DA server** at `http://localhost:5080` (`dotnet run --project src/VirtualIntegrator.OpcServer`):
+  - `GET /status` → GetStatus payload (sanity check)
+  - SOAP `/opc`: GetStatus, Read, Write, Subscribe, SubscriptionPolledRefresh, SubscriptionCancel all return real responses. Browse / GetProperties still throw NotImplementedException.
+  - Default `NullNvSource` → Quality=Bad with "no LonTalk channel configured". Set `VI_LON_DEVICE=LON1` on Windows to swap in `OpenLdvNvSource` → OPC Read/Write hit the real adapter.
+- **XIF:** `vi xif info <path>` parses real LonMark XIF files (program id, device name, variable count/list). Tested on a 161-variable Tracer LCI-I.xif from Duke Realty.
+- **SNVT:** `vi snvt list` prints 15 seeded types from the LonMark Master List v15; `vi snvt decode 105 08CA` returns `SNVT_temp_p raw=08CA value=22.5 °C`. Big-endian codec, round-trip tested.
+- **Ip852:** project compiles cross-platform; Ip852Channel : ILonChannel binds a UDP socket and carries the CEA-852 header codec. Scan/Read/Write throw NotImplementedException pending CS handshake + inner LonTalk L2 PDU encoder.
 - `docker compose up -d postgres` + `dotnet ef database update --project src/VirtualIntegrator.Data` applies the hand-written `20261214000000_Initial` migration (5 tables, FKs, unique indexes)
 
 ## Local environment on the Win 7 box
@@ -96,34 +100,36 @@ Scripts can be rerun; `MANIFEST.md` inside `extracted/` has absolute paths and t
 
 ## Where to pick up next
 
-Done since the last `CLAUDE.md` update:
-- ReadNvAsync request/response correlation (bidirectional channel complete)
-- Initial EF Core migration (hand-written + model snapshot)
-- OPC XML-DA server skeleton (SoapCore, GetStatus working, /status + /opc endpoints)
-- Multicast outbound encoding (all 5 addressing formats covered)
-- Inbound NeuronId source parsing + `LonSource` discriminated union
-- ScanAsync surfaces NeuronId respondents (commissioning flow)
-- OLE object-graph marker scan + body length + hex preview
-- Empirical body-layout research across 97 live site files → **position decoder**
-- UI Canvas renderer drawing decoded bounding boxes
+Done since the last `CLAUDE.md` update (10 commits):
+- Floor-plan labels + ToolTips on each rectangle
+- OPC Read wiring through `INvSource` with `subnet/node/nvIndex` item paths
+- OPC Write wiring (symmetric)
+- `OpenLdvNvSource` — OPC server talks to the live LonTalk network on Windows via `VI_LON_DEVICE`
+- `VirtualIntegrator.Lon.Ip852` skeleton — CEA-852 header codec + UDP-backed `Ip852Channel`
+- Pan + Ctrl-wheel zoom on the floor-plan Canvas
+- OPC subscriptions MVP (`Subscribe` / `SubscriptionPolledRefresh` / `SubscriptionCancel` via `SubscriptionStore`, poll-driven change detection)
+- XIF v4 parser (tested on real 161-variable LCI-I.xif)
+- SNVT type library (15 seeded entries) + big-endian scalar codec
 
 Remaining options, in priority order:
 
-1. **OPC Read / Write wiring** — bind the currently-stubbed OPC ops to the LonTalk NV cache + `OpenLdvChannel`. Requires a tag-namespace model mapping OPC item paths to (subnet/node, nvIndex).
-2. **`VirtualIntegrator.Lon.Ip852` transport** — cross-platform CEA-852 UDP channel so Mac/Linux runs don't need Windows/OpenLDV. Reference: izot/lon-stack-ex.
-3. **Floor-plan polish** — pan/zoom on the Canvas; render object labels; use carved bitmaps as fills for CGenericOcx of the Image point type instead of amber rectangles.
-4. **OPC subscriptions** — the state machine for client subscriptions + sampling-rate aware NV polling, then Read/Write/Subscribe become real.
-5. **XIF/DRF parser** — replaces `CirconLdrf.dll`; recovers the device template catalog so new nodes can be commissioned.
-6. **SNVT type library** — scale/offset/units for all ~200 standard types.
+1. **Ip852 CS handshake + inner LonTalk L2 PDU encoder** — finish the cross-platform transport so Scan/Read/Write stop throwing on non-Windows.
+2. **Timer-driven OPC subscriptions** — replace poll-on-refresh with a background sampler per subscription at the requested rate, buffered push.
+3. **Deeper XIF decoding** — extract the SNVT type per VAR, functional blocks, configuration properties.
+4. **Full SNVT library** — expand the 15-entry seed to the full ~200 types from the Master List v15 PDF.
+5. **UI floor-plan polish** — use carved bitmaps as fills for CGenericOcx of the Image point type instead of amber rectangles; CStaticText rendering.
+6. **OPC Browse / GetProperties** — address-space tree + item-metadata exposure.
 
 ## Known open items
 
-- OPC server operations Read/Write/Browse/Subscribe/SubscriptionCancel/GetProperties all throw `NotImplementedException`.
-- `MsgInBuffer` — rejects Group/Broadcast source address formats; add when we see them in captures from a real device.
-- `OleGraphicReader` body decoder — currently handles CRectOb, CGenericOcx, CBtnRteOb, CHyperFrameOb bounds + names. CHyperViewOb carries a background colour (4 bytes) that we don't yet expose. Other MFC classes landing in `.vbd` files will need their own body layouts.
-- NU1902 suppressed globally in `Directory.Build.props` for OpenMcdf — revisit when upstream ships a patched release.
+- OPC `Browse` and `GetProperties` operations throw `NotImplementedException`.
+- `Ip852Channel` Scan/Read/Write throw — CS handshake + inner L2 PDU encoder pending.
+- `MsgInBuffer` — rejects Group/Broadcast source address formats; add when we see them in real captures.
+- `OleGraphicReader` body decoder — handles CRectOb, CGenericOcx, CBtnRteOb, CHyperFrameOb bounds + names. CHyperViewOb carries a background colour (4 bytes) that we don't yet expose. Other MFC classes landing in `.vbd` files will need their own body layouts.
+- `SnvtLibrary` seeded with 15 common types; full ~200-entry table from Master List v15 is a follow-up.
+- `XifParser` extracts program id / device name / variable list, not SNVT type per VAR or functional blocks.
+- NU1902 (OpenMcdf) + CA1720 (SNVT enum names matching primitives) suppressed globally in `Directory.Build.props`.
 - TeeChart RCDATA palette format — deliberately unreversed; will replace with modern charting lib.
-- Floor-plan Canvas has no zoom / pan / label rendering yet.
 
 ## Reference docs in the repo
 
@@ -133,4 +139,4 @@ Remaining options, in priority order:
 
 ---
 
-*Last updated: 2026-12-14. Commit `18ce949` on `main`.*
+*Last updated: 2026-12-14. Commit `e2f895c` on `main`.*
