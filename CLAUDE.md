@@ -24,13 +24,13 @@ Public repo: **https://github.com/Trucker2827/virtual-integrator**
 
 ```
 src/
-  VirtualIntegrator.Core/          Domain + Sites/ (Project, Subsystem, GraphicPage, DeviceInstance, CarvedImage) + Lon/ (LonAddress, ILonChannel) + Lon/Protocol/ (ServiceType, LonDestination, MessageCode, LonMessage)
+  VirtualIntegrator.Core/          Domain + Sites/ (Project, Subsystem, GraphicPage, DeviceInstance, CarvedImage, SiteLoader, OleGraphicReader using OpenMcdf 3) + Lon/ (LonAddress, ILonChannel) + Lon/Protocol/ (ServiceType, LonDestination, MessageCode, LonMessage, LonInboundMessage, InboundKind)
   VirtualIntegrator.Data/          EF Core + Postgres entities + DbContext + DesignTimeDbContextFactory
-  VirtualIntegrator.Lon.OpenLdv/   Windows-only ILonChannel impl via P/Invoke to OpenLDV.dll (NIU wire-layout stubbed)
-  VirtualIntegrator.Ui/            Avalonia 11.2 shell (File / Network / Help menus; no tree view yet)
+  VirtualIntegrator.Lon.OpenLdv/   Windows-only ILonChannel impl via P/Invoke to OpenLDV.dll — MsgOutBuffer (SubnetNode / Broadcast / Group / NeuronId) + MsgInBuffer (SubnetNode source) + working ScanAsync
+  VirtualIntegrator.Ui/            Avalonia 11.2 shell — TreeView + GridSplitter + detail pane with thumbnail preview of first carved image, File → Open Site folder picker via StorageProvider
   VirtualIntegrator.Cli/           System.CommandLine: `vi lon scan|read|write`, `vi site open`
 tests/
-  VirtualIntegrator.Core.Tests/    xunit: LonAddress, LonMessage builders, OleGraphicReader
+  VirtualIntegrator.Core.Tests/    xunit: LonAddress, LonMessage builders, OleGraphicReader (synthetic .vbd), SiteLoader (directory walk), MsgOutBuffer (4 addr fmts), MsgInBuffer (decode + error cases)
 docs/legacy-research/
   lontalk-protocol.md              Plan for reimplementing CEA-709 / CEA-852
   lontalk-phase0-findings.md       Free specs, reference impls, patent status, hardware
@@ -43,14 +43,17 @@ Pending modules: `VirtualIntegrator.Lon.Ip852` (CEA-852 cross-platform transport
 
 ## Status at latest commit
 
-Latest: **`e0d46bb`** — `feat(sites): load Circon site tree from OLE compound docs`. CI green on ubuntu/macos/windows.
+Latest: **`020db4b`** — `feat(lon): outbound Group + NeuronId addressing in MsgOutBuffer`. CI green on ubuntu/macos/windows.
 
 What works end-to-end on a Win 10+ / Mac / Linux dev box with the .NET 8 SDK:
 
 - `dotnet build` → clean
 - `dotnet test` → all xunit tests pass
 - `vi site open <path-to-vi/>` → prints the subsystem tree with page/device/image counts
-- `vi lon scan --device LON1` → on Windows: opens OpenLdvChannel, throws `NotImplementedException` from `MsgOutBuffer.Encode` (NIU bit layout pending)
+- `vi` GUI → File → Open Site folder picker loads the Duke Realty site; TreeView shows Project → Subsystem → Page / Device; selecting a leaf shows a thumbnail preview (first carved PNG/JPEG/GIF) plus path/counts
+- **`vi lon scan --device LON1` (Windows + OpenLDV + attached Echelon USB)** → encodes a `NmQueryId` broadcast (`addrFmt=0`), writes via `ldv_write`, polls `ldv_read` for 3 s, decodes `NmQueryId | ResponseBit` replies via `MsgInBuffer`, and prints each respondent's subnet/node
+- **`vi lon write <d/s/n> <nvIndex> <hex>`** → encodes `NvUpdate` with SubnetNode addressing and dispatches via `ldv_write`
+- `vi lon read` → encode happens but request/response correlation still stubbed
 - `docker compose up -d postgres` → Postgres on localhost:5432 (vi / vi)
 - `dotnet ef migrations add Initial` → migration generation ready (not yet run)
 
@@ -91,21 +94,27 @@ Scripts can be rerun; `MANIFEST.md` inside `extracted/` has absolute paths and t
 
 ## Where to pick up next
 
-Options in priority order:
+Done since the last `CLAUDE.md` update: Avalonia tree view + thumbnail preview, OpenMcdf 3 upgrade, MsgOutBuffer (4 addr fmts), MsgInBuffer, ScanAsync wired.
 
-1. **Avalonia UI tree view** — surface the `Project` → `Subsystem` → `GraphicPage` / `DeviceInstance` tree in `MainWindow.axaml`. First visible "site loaded" moment. Depends on nothing else.
-2. **NIU bit layout for `MsgOutBuffer.Encode`** — cross-reference `izot/lon-stack-ex` (`ni_msg.h`) and the OpenLDV Programmer's Guide §4, implement bit-exact encoding, verify against the attached Echelon USB adapter. First real packet on wire.
-3. **Initial EF Core migration** — run `dotnet ef migrations add Initial` on a modern box (not possible on the Win 7 workstation).
-4. **OPC XML-DA server project** — ASP.NET Core SOAP endpoint skeleton with the 7 standard operations (Browse, GetStatus, Read, Write, Subscribe, SubscriptionCancel, GetProperties).
+Remaining options, in priority order:
 
-Last user pick was **#1 (site loader)** — it shipped with `e0d46bb`. **Next natural pick is the Avalonia tree view** that consumes `SiteLoader.Load(...)`.
+1. **Request/response correlation in `OpenLdvChannel.ReadNvAsync`** — the encoder is done; just need to wrap `ldv_read` → `MsgInBuffer.Decode` → wait for response with matching service-REQUEST transaction. Pairs naturally with ScanAsync's loop pattern.
+2. **Initial EF Core migration** — run `dotnet ef migrations add Initial` on a modern box (needs the .NET SDK — not possible on the Win 7 workstation). Commits the generated migration + model snapshot.
+3. **OPC XML-DA server project** — ASP.NET Core SOAP endpoint skeleton with the 7 standard operations (Browse, GetStatus, Read, Write, Subscribe, SubscriptionCancel, GetProperties).
+4. **Inbound non-SubnetNode source parsing in `MsgInBuffer`** — currently throws; needs NeuronId/Group/Broadcast source layouts.
+5. **Multicast outbound addressing** — only remaining address format that still throws.
+6. **Full OLE object-graph geometry decoder** — needed to render floor plans vector-exactly in the UI rather than showing thumbnails.
+
+Last user pick was **(a) inbound message parser + ScanAsync** followed by **(b) Group + NeuronId addressing** — both shipped. Natural next is **#1 (ReadNvAsync correlation)** to finish the bidirectional channel.
 
 ## Known open items
 
-- `OpenLdvChannel.ScanAsync` / `ReadNvAsync.SendAndAwaitResponseAsync` — throws `NotImplementedException` until NIU wire layout lands + an inbound message parser is written.
-- `MsgOutBuffer.Encode` — stubbed, pending bit-exact cross-check.
-- `NetworkManagement` message code map — sourced from izot + LonTalk v3.0 spec; verify against a real device when NIU is wired.
+- `OpenLdvChannel.ReadNvAsync.SendAndAwaitResponseAsync` — throws `NotImplementedException` until request/response correlation is wired (transaction IDs, timeout handling).
+- `MsgInBuffer` — rejects non-SubnetNode source address formats; needs NeuronId/Group/Broadcast source parsing when we care about unconfigured-node QueryId replies.
+- `MsgOutBuffer` Multicast — throws; follow-up when Multicast is first used.
+- `NetworkManagement` message code map — sourced from izot + LonTalk v3.0 spec; verify against a real device when first scan is run on real hardware.
 - Full OLE object-graph geometry decoder — deferred to UI render work (need rectangle positions / OCX placements, not just carved bitmaps).
+- NU1902 suppressed globally in `Directory.Build.props` for OpenMcdf — revisit when upstream ships a patched release.
 - TeeChart RCDATA palette format — deliberately unreversed; will replace with modern charting lib.
 
 ## Reference docs in the repo
@@ -116,4 +125,4 @@ Last user pick was **#1 (site loader)** — it shipped with `e0d46bb`. **Next na
 
 ---
 
-*Last updated: 2026-11-20. Commit `e0d46bb` on `main`.*
+*Last updated: 2026-12-14. Commit `020db4b` on `main`.*
