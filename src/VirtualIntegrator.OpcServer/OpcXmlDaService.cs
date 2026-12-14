@@ -143,24 +143,12 @@ public sealed class OpcXmlDaService(INvSource nvSource, SubscriptionStore subscr
             .Where(i => !string.IsNullOrWhiteSpace(i.ItemPath))
             .ToArray();
         var sub = subscriptions.Create(items, requestedSamplingRate);
-
-        var initial = new List<ItemValue>();
-        foreach (var it in items)
-        {
-            var read = nvSource.ReadAsync(it.ItemPath).AsTask().GetAwaiter().GetResult();
-            if (read.Quality == NvQuality.Good)
-            {
-                sub.TryUpdateValue(it.ItemPath, read.Value);
-            }
-            initial.Add(ToItemValue(it, read));
-        }
-
         return new SubscribeResponse
         {
             SubscribeResult = Reply(now, localeID, clientRequestHandle),
             ServerSubHandle = sub.Handle,
-            RevisedSamplingRate = requestedSamplingRate,
-            RItemList = initial.ToArray(),
+            RevisedSamplingRate = sub.RequestedSamplingRateMs,
+            RItemList = Array.Empty<ItemValue>(),
         };
     }
 
@@ -176,26 +164,41 @@ public sealed class OpcXmlDaService(INvSource nvSource, SubscriptionStore subscr
             };
         }
 
-        var changed = new List<ItemValue>();
-        foreach (var it in sub.Items)
+        var drained = sub.DrainChanges();
+        var items = drained.Select(c => new ItemValue
         {
-            var read = nvSource.ReadAsync(it.ItemPath).AsTask().GetAwaiter().GetResult();
-            if (read.Quality != NvQuality.Good)
+            ItemName = c.ItemPath,
+            ItemPath = c.ItemPath,
+            ClientItemHandle = c.ClientItemHandle,
+            Value = Convert.ToHexString(c.Value),
+            Quality = c.Quality.ToString(),
+            Timestamp = c.TimestampUtc,
+            ErrorText = c.ErrorText,
+        });
+        if (returnAllItems)
+        {
+            var reported = drained.Select(c => c.ItemPath).ToHashSet(StringComparer.Ordinal);
+            var fillers = sub.Items.Where(i => !reported.Contains(i.ItemPath)).Select(i => new ItemValue
             {
-                if (returnAllItems) changed.Add(ToItemValue(it, read));
-                continue;
-            }
-            var isChange = sub.TryUpdateValue(it.ItemPath, read.Value);
-            if (isChange || returnAllItems)
-            {
-                changed.Add(ToItemValue(it, read));
-            }
+                ItemName = i.ItemPath,
+                ItemPath = i.ItemPath,
+                ClientItemHandle = i.ClientItemHandle,
+                Value = sub.LastValues.TryGetValue(i.ItemPath, out var v) ? Convert.ToHexString(v) : string.Empty,
+                Quality = sub.LastValues.ContainsKey(i.ItemPath) ? "Good" : "Bad",
+                Timestamp = now,
+                ErrorText = null,
+            });
+            items = items.Concat(fillers);
         }
+
+        var overflow = sub.BufferOverflow;
+        sub.ClearOverflow();
 
         return new SubscriptionPolledRefreshResponse
         {
             SubscriptionPolledRefreshResult = Reply(now, localeID, clientRequestHandle),
-            RItemList = changed.ToArray(),
+            RItemList = items.ToArray(),
+            DataBufferOverflow = overflow,
         };
     }
 
