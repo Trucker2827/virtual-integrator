@@ -5,19 +5,17 @@ using VirtualIntegrator.Core.Lon.Protocol;
 
 namespace VirtualIntegrator.Lon.Ip852;
 
-// Cross-platform ILonChannel talking CEA-852 (LonTalk-over-IP) on UDP port
-// 1628 (normal) / 1629 (urgent). This skeleton ships the socket + framing
-// plumbing; the config-server handshake, HMAC authentication, and the inner
-// LonTalk L2 PDU encoder are the next passes.
+// Cross-platform ILonChannel talking CEA-852 (LonTalk-over-IP). This commit
+// wires the outbound send path end-to-end:
+//   LonMessage → LonTalkL2Pdu.Encode → Ip852FrameCodec.Encode → UdpClient.SendAsync
 //
-// Expected production flow (not yet wired):
-//   1. Bind local UDP endpoint, join the CS-managed multicast group if any
-//   2. Register with the Configuration Server (CS) over the same channel
-//   3. Receive heartbeat + member list from CS
-//   4. Exchange CEA-852 data packets carrying CEA-709 L2 PDUs with peers
-//
-// Until then, all ILonChannel operations throw NotImplementedException with
-// a clear pointer to what's missing so callers get an actionable error.
+// Still TODO:
+//   - Configuration Server registration + member-list exchange. Devices are
+//     expected to register before sending data packets; without it some CS
+//     implementations drop traffic from unknown members.
+//   - Inbound receive loop (needed before Scan / Read correlate responses).
+//   - CEA-852 HMAC authentication (Claroty documented the non-RFC-2104
+//     construction; auth support is a follow-up).
 public sealed class Ip852Channel : ILonChannel
 {
     public const int DefaultPort = 1628;
@@ -25,28 +23,55 @@ public sealed class Ip852Channel : ILonChannel
 
     private readonly UdpClient _udp;
     private readonly IPEndPoint _configServer;
+    private readonly byte _sourceSubnet;
+    private readonly byte _sourceNode;
+    private readonly uint _session;
+    private uint _sequence;
+    private readonly DateTime _startTime = DateTime.UtcNow;
     private bool _disposed;
 
-    public Ip852Channel(IPEndPoint localEndpoint, IPEndPoint configServer)
+    public Ip852Channel(IPEndPoint localEndpoint, IPEndPoint configServer, byte sourceSubnet = 1, byte sourceNode = 1)
     {
         _udp = new UdpClient(localEndpoint);
         _configServer = configServer;
+        _sourceSubnet = sourceSubnet;
+        _sourceNode = sourceNode;
+        _session = unchecked((uint)Random.Shared.Next());
     }
 
-    public static Ip852Channel Open(IPEndPoint configServer, int localPort = DefaultPort) =>
-        new(new IPEndPoint(IPAddress.Any, localPort), configServer);
+    public static Ip852Channel Open(IPEndPoint configServer, int localPort = DefaultPort, byte sourceSubnet = 1, byte sourceNode = 1) =>
+        new(new IPEndPoint(IPAddress.Any, localPort), configServer, sourceSubnet, sourceNode);
 
     public IAsyncEnumerable<LonSource> ScanAsync(CancellationToken ct = default) =>
         throw new NotImplementedException(
-            "Ip852.ScanAsync: pending CS handshake + LonTalk L2 PDU encoder + NM QueryId broadcast via CEA-852 data frame.");
+            "Ip852.ScanAsync: pending inbound receive loop so NM QueryId broadcast responses can be correlated.");
 
     public ValueTask<ReadOnlyMemory<byte>> ReadNvAsync(LonAddress address, int nvIndex, CancellationToken ct = default) =>
         throw new NotImplementedException(
-            "Ip852.ReadNvAsync: pending LonTalk L2 PDU encoder wrapped by Ip852FrameCodec and CS-registered send.");
+            "Ip852.ReadNvAsync: pending receive loop + request/response correlation (mirrors OpenLdvChannel pattern).");
 
-    public ValueTask WriteNvAsync(LonAddress address, int nvIndex, ReadOnlyMemory<byte> value, CancellationToken ct = default) =>
-        throw new NotImplementedException(
-            "Ip852.WriteNvAsync: pending LonTalk L2 PDU encoder wrapped by Ip852FrameCodec and CS-registered send.");
+    public async ValueTask WriteNvAsync(LonAddress address, int nvIndex, ReadOnlyMemory<byte> value, CancellationToken ct = default)
+    {
+        var msg = LonMessage.NvUpdate(address, nvIndex, value);
+        await SendAsync(msg, ct).ConfigureAwait(false);
+    }
+
+    internal async ValueTask SendAsync(LonMessage message, CancellationToken ct)
+    {
+        var innerPdu = LonTalkL2Pdu.Encode(message, _sourceSubnet, _sourceNode);
+        var header = new Ip852Header(
+            PacketType: Ip852PacketType.Ip852,
+            ProtocolCode: 0x00,
+            Version: 2,
+            ExtendedHeaderSize: 0,
+            Session: _session,
+            Sequence: Interlocked.Increment(ref _sequence),
+            TimestampMs: (uint)(DateTime.UtcNow - _startTime).TotalMilliseconds);
+
+        var buffer = new byte[Ip852FrameCodec.FixedHeaderSize + innerPdu.Length];
+        Ip852FrameCodec.Encode(buffer, header, ReadOnlySpan<byte>.Empty, innerPdu);
+        await _udp.SendAsync(buffer, _configServer, ct).ConfigureAwait(false);
+    }
 
     public ValueTask DisposeAsync()
     {
@@ -58,7 +83,8 @@ public sealed class Ip852Channel : ILonChannel
         return ValueTask.CompletedTask;
     }
 
-    // Internal helpers so a future handshake / packet-send routine can be
-    // tested without touching the actual socket.
     internal IPEndPoint ConfigServer => _configServer;
+    internal uint SessionId => _session;
+    internal uint LastSequence => _sequence;
+    internal LonAddress ConfiguredSource => new(0, _sourceSubnet, _sourceNode);
 }
