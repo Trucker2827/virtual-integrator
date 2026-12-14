@@ -10,15 +10,27 @@ public sealed class TreeNodeViewModel
     public string Details { get; }
     public byte[]? PreviewBytes { get; }
     public ObservableCollection<TreeNodeViewModel> Children { get; }
+    public IReadOnlyList<ShapeViewModel> PageShapes { get; }
+    public double PageWidth { get; }
+    public double PageHeight { get; }
 
-    public TreeNodeViewModel(string name, string kind, string details, IEnumerable<TreeNodeViewModel> children, byte[]? previewBytes = null)
+    public TreeNodeViewModel(
+        string name, string kind, string details, IEnumerable<TreeNodeViewModel> children,
+        byte[]? previewBytes = null,
+        IReadOnlyList<ShapeViewModel>? pageShapes = null,
+        double pageWidth = 0, double pageHeight = 0)
     {
         Name = name;
         Kind = kind;
         Details = details;
         PreviewBytes = previewBytes;
         Children = new ObservableCollection<TreeNodeViewModel>(children);
+        PageShapes = pageShapes ?? Array.Empty<ShapeViewModel>();
+        PageWidth = pageWidth;
+        PageHeight = pageHeight;
     }
+
+    public bool HasShapes => PageShapes.Count > 0 && PageWidth > 0 && PageHeight > 0;
 
     public static TreeNodeViewModel FromProject(Project p)
     {
@@ -47,8 +59,52 @@ public sealed class TreeNodeViewModel
             $"Labels: {p.Labels.Count}\n" +
             $"Object classes: {string.Join(", ", p.ObjectClasses)}\n" +
             FormatObjects(p.Objects);
-        return new TreeNodeViewModel(p.Name, "Page", details, Array.Empty<TreeNodeViewModel>(), FirstImageBytes(p.EmbeddedImages));
+        var (shapes, w, h) = BuildShapes(p.Objects);
+        return new TreeNodeViewModel(p.Name, "Page", details, Array.Empty<TreeNodeViewModel>(), FirstImageBytes(p.EmbeddedImages), shapes, w, h);
     }
+
+    // Convert decoded OleGraphObjects into UI shapes. CHyperFrameOb gives the
+    // page dimensions; every other object with a decoded Bounds becomes a
+    // colored rectangle. If no HyperFrame is found we fall back to the
+    // bounding extents of the other shapes.
+    private static (IReadOnlyList<ShapeViewModel> shapes, double w, double h) BuildShapes(IReadOnlyList<OleGraphObject> objects)
+    {
+        if (objects.Count == 0) return (Array.Empty<ShapeViewModel>(), 0, 0);
+
+        double pageW = 0, pageH = 0;
+        foreach (var o in objects)
+        {
+            if (o.ClassName == "CHyperFrameOb" && o.Bounds is { } b)
+            {
+                pageW = Math.Max(pageW, b.Width);
+                pageH = Math.Max(pageH, b.Height);
+            }
+        }
+
+        var shapes = new List<ShapeViewModel>();
+        foreach (var o in objects)
+        {
+            if (o.Bounds is not { } b) continue;
+            if (o.ClassName == "CHyperFrameOb") continue; // page frame itself
+            var (fill, stroke) = ColorFor(o.ClassName);
+            shapes.Add(new ShapeViewModel(b.X, b.Y, b.Width, b.Height, fill, stroke, o.InstanceName ?? o.ClassName));
+            if (pageW == 0)
+            {
+                pageW = Math.Max(pageW, b.X + b.Width);
+                pageH = Math.Max(pageH, b.Y + b.Height);
+            }
+        }
+
+        return (shapes, pageW, pageH);
+    }
+
+    private static (string fill, string stroke) ColorFor(string className) => className switch
+    {
+        "CRectOb" => ("#60C8E6FA", "#1E88E5"),
+        "CGenericOcx" => ("#60FFD54F", "#F57C00"),
+        "CBtnRteOb" => ("#60EF9A9A", "#C62828"),
+        _ => ("#40BDBDBD", "#616161"),
+    };
 
     private static TreeNodeViewModel FromDevice(DeviceInstance d)
     {

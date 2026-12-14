@@ -45,26 +45,51 @@
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#20000000" />
 
       <Border Grid.Column="2" Padding="16">
-        <StackPanel Spacing="8">
-          <TextBlock Text="{Binding SelectedNode.Name, FallbackValue='(nothing selected)'}"
-                     FontSize="20" FontWeight="SemiBold" />
-          <TextBlock Text="{Binding SelectedNode.Kind, FallbackValue=''}"
-                     Opacity="0.6" />
-          <Border BorderBrush="#20000000" BorderThickness="1" CornerRadius="4" Padding="8"
-                  Background="#10000000"
-                  IsVisible="{Binding HasPreview}">
-            <Image Source="{Binding SelectedPreview}"
-                   MaxWidth="400" MaxHeight="400"
-                   Stretch="Uniform"
-                   HorizontalAlignment="Left" />
-          </Border>
-          <Border BorderBrush="#20000000" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,8,0,0">
-            <TextBlock Text="{Binding SelectedDetails}"
-                       TextWrapping="Wrap"
-                       FontFamily="Consolas, Menlo, monospace"
-                       FontSize="12" />
-          </Border>
-        </StackPanel>
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding SelectedNode.Name, FallbackValue='(nothing selected)'}"
+                       FontSize="20" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding SelectedNode.Kind, FallbackValue=''}"
+                       Opacity="0.6" />
+
+            <Border BorderBrush="#20000000" BorderThickness="1" CornerRadius="4"
+                    Background="#FAFAFA"
+                    IsVisible="{Binding SelectedNode.HasShapes, FallbackValue=False}">
+              <ItemsControl ItemsSource="{Binding SelectedNode.PageShapes}"
+                            Width="{Binding SelectedNode.PageWidth}"
+                            Height="{Binding SelectedNode.PageHeight}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <Canvas />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Rectangle Canvas.Left="{Binding X}" Canvas.Top="{Binding Y}"
+                               Width="{Binding Width}" Height="{Binding Height}"
+                               Fill="{Binding FillColorHex}" Stroke="{Binding StrokeColorHex}"
+                               StrokeThickness="1" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+
+            <Border BorderBrush="#20000000" BorderThickness="1" CornerRadius="4" Padding="8"
+                    Background="#10000000"
+                    IsVisible="{Binding HasPreview}">
+              <Image Source="{Binding SelectedPreview}"
+                     MaxWidth="400" MaxHeight="400"
+                     Stretch="Uniform"
+                     HorizontalAlignment="Left" />
+            </Border>
+            <Border BorderBrush="#20000000" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,8,0,0">
+              <TextBlock Text="{Binding SelectedDetails}"
+                         TextWrapping="Wrap"
+                         FontFamily="Consolas, Menlo, monospace"
+                         FontSize="12" />
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
       </Border>
     </Grid>
   </DockPanel>
