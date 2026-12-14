@@ -10,14 +10,27 @@ public static class OleGraphicReader
 {
     public static (IReadOnlyList<CarvedImage> images, IReadOnlyList<string> labels, IReadOnlyList<string> classes) Read(string path)
     {
-        using var cf = new CompoundFile(path);
         byte[] graphics;
         try
         {
-            var stream = cf.RootStorage.GetStream("Graphics");
-            graphics = stream.GetData();
+            using var root = RootStorage.OpenRead(path);
+            if (!root.TryOpenStream("Graphics", out var stream) || stream is null)
+            {
+                return (Array.Empty<CarvedImage>(), Array.Empty<string>(), Array.Empty<string>());
+            }
+            using (stream)
+            {
+                graphics = new byte[stream.Length];
+                int read = 0;
+                while (read < graphics.Length)
+                {
+                    int n = stream.Read(graphics, read, graphics.Length - read);
+                    if (n <= 0) break;
+                    read += n;
+                }
+            }
         }
-        catch (CFItemNotFound)
+        catch (FileFormatException)
         {
             return (Array.Empty<CarvedImage>(), Array.Empty<string>(), Array.Empty<string>());
         }
@@ -32,7 +45,6 @@ public static class OleGraphicReader
         var list = new List<CarvedImage>();
         for (int i = 0; i < buf.Length - 8; i++)
         {
-            // PNG
             if (buf[i] == 0x89 && buf[i + 1] == 0x50 && buf[i + 2] == 0x4E && buf[i + 3] == 0x47)
             {
                 var end = IndexOf(buf, PngTail, i + 8);
@@ -43,7 +55,6 @@ public static class OleGraphicReader
                     i += len - 1;
                 }
             }
-            // JPEG
             else if (buf[i] == 0xFF && buf[i + 1] == 0xD8 && buf[i + 2] == 0xFF)
             {
                 var end = IndexOf(buf, JpegTail, i + 3);
@@ -54,7 +65,6 @@ public static class OleGraphicReader
                     i += len - 1;
                 }
             }
-            // GIF
             else if (buf[i] == 0x47 && buf[i + 1] == 0x49 && buf[i + 2] == 0x46 && buf[i + 3] == 0x38)
             {
                 var end = IndexOf(buf, GifTail, i + 6);
@@ -107,7 +117,7 @@ public static class OleGraphicReader
         for (int i = 2; i < s.Length; i++)
         {
             char c = s[i];
-            if (!(char.IsLetterOrDigit(c))) return false;
+            if (!char.IsLetterOrDigit(c)) return false;
         }
         return true;
     }

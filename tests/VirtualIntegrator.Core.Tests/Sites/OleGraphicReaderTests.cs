@@ -12,12 +12,7 @@ public class OleGraphicReaderTests
         var temp = Path.GetTempFileName();
         try
         {
-            using (var cf = new CompoundFile())
-            {
-                var graphics = cf.RootStorage.AddStream("Graphics");
-                graphics.SetData(BuildGraphicsStream());
-                cf.Save(temp);
-            }
+            CreateSyntheticCompoundFile(temp, "Graphics", BuildGraphicsStream());
 
             var (images, labels, classes) = OleGraphicReader.Read(temp);
 
@@ -38,11 +33,7 @@ public class OleGraphicReaderTests
         var temp = Path.GetTempFileName();
         try
         {
-            using (var cf = new CompoundFile())
-            {
-                cf.RootStorage.AddStream("Other").SetData(new byte[] { 1, 2, 3 });
-                cf.Save(temp);
-            }
+            CreateSyntheticCompoundFile(temp, "Other", new byte[] { 1, 2, 3 });
 
             var (images, labels, classes) = OleGraphicReader.Read(temp);
             Assert.Empty(images);
@@ -55,18 +46,23 @@ public class OleGraphicReaderTests
         }
     }
 
+    private static void CreateSyntheticCompoundFile(string path, string streamName, byte[] data)
+    {
+        using var root = RootStorage.Create(path);
+        using var stream = root.CreateStream(streamName);
+        stream.Write(data, 0, data.Length);
+        root.Commit();
+    }
+
     private static byte[] BuildGraphicsStream()
     {
         using var ms = new MemoryStream();
-        // ASCII label that should land in labels[]
         var label = System.Text.Encoding.ASCII.GetBytes("FirstFloor");
         ms.Write(label);
         ms.WriteByte(0);
-        // Class name that should land in classes[]
         var cls = System.Text.Encoding.ASCII.GetBytes("CHyperFrameOb");
         ms.Write(cls);
         ms.WriteByte(0);
-        // Minimal valid PNG: signature + IHDR + IDAT + IEND (1x1 transparent)
         byte[] png = {
             0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
             0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
