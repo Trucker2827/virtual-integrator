@@ -10,6 +10,6 @@
     <!-- NU1902: OpenMcdf has two open moderate advisories as of 2026-12. Reads
          are from local trusted site files, not untrusted network input. Revisit
          when upstream ships a patched release. -->
-    <NoWarn>$(NoWarn);NU1902</NoWarn>
+    <NoWarn>$(NoWarn);NU1902;CA1720</NoWarn>
   </PropertyGroup>
 </Project>
