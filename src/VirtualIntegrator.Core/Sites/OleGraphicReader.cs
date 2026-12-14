@@ -40,7 +40,7 @@ public static class OleGraphicReader
         return (images, labels, classes);
     }
 
-    private static IReadOnlyList<CarvedImage> CarveImages(byte[] buf)
+    private static List<CarvedImage> CarveImages(byte[] buf)
     {
         var list = new List<CarvedImage>();
         for (int i = 0; i < buf.Length - 8; i++)

@@ -35,7 +35,7 @@ public static class SiteLoader
         return dir.Name;
     }
 
-    private static IReadOnlyList<Subsystem> LoadSubsystems(string dirPath)
+    private static List<Subsystem> LoadSubsystems(string dirPath)
     {
         var list = new List<Subsystem>();
         foreach (var child in Directory.EnumerateDirectories(dirPath).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
