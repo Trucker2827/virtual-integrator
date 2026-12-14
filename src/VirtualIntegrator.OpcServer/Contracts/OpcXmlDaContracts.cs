@@ -103,3 +103,37 @@ public class WriteResponse
     [DataMember] public ReplyBase WriteResult { get; set; } = new();
     [DataMember] public WriteReplyItem[] RItemList { get; set; } = Array.Empty<WriteReplyItem>();
 }
+
+[DataContract(Namespace = OpcXmlDaNamespaces.XmlDa)]
+public class SubscribeRequestItem
+{
+    [DataMember] public string? ItemName { get; set; }
+    [DataMember] public string? ItemPath { get; set; }
+    [DataMember] public string? ClientItemHandle { get; set; }
+    [DataMember] public int RequestedSamplingRate { get; set; }
+}
+
+[DataContract(Namespace = OpcXmlDaNamespaces.XmlDa)]
+public class SubscribeResponse
+{
+    [DataMember] public ReplyBase SubscribeResult { get; set; } = new();
+    [DataMember] public string? ServerSubHandle { get; set; }
+    [DataMember] public int RevisedSamplingRate { get; set; }
+    [DataMember] public ItemValue[] RItemList { get; set; } = Array.Empty<ItemValue>();
+}
+
+[DataContract(Namespace = OpcXmlDaNamespaces.XmlDa)]
+public class SubscriptionPolledRefreshResponse
+{
+    [DataMember] public ReplyBase SubscriptionPolledRefreshResult { get; set; } = new();
+    [DataMember] public ItemValue[] RItemList { get; set; } = Array.Empty<ItemValue>();
+    [DataMember] public bool DataBufferOverflow { get; set; }
+}
+
+[DataContract(Namespace = OpcXmlDaNamespaces.XmlDa)]
+public class SubscriptionCancelResponse
+{
+    [DataMember] public DateTime ReplyTime { get; set; }
+    [DataMember] public string? ClientRequestHandle { get; set; }
+    [DataMember] public bool Removed { get; set; }
+}

@@ -34,6 +34,7 @@ else
     builder.Services.AddSingleton<INvSource, NullNvSource>();
 }
 
+builder.Services.AddSingleton<SubscriptionStore>();
 builder.Services.AddSingleton<IOpcXmlDaService, OpcXmlDaService>();
 builder.Services.AddSoapCore();
 

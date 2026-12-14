@@ -4,7 +4,7 @@ using VirtualIntegrator.OpcServer.Contracts;
 
 namespace VirtualIntegrator.OpcServer;
 
-public sealed class OpcXmlDaService(INvSource nvSource) : IOpcXmlDaService
+public sealed class OpcXmlDaService(INvSource nvSource, SubscriptionStore subscriptions) : IOpcXmlDaService
 {
     private static readonly DateTime s_startTime = DateTime.UtcNow;
     private static readonly string s_productVersion =
@@ -135,8 +135,97 @@ public sealed class OpcXmlDaService(INvSource nvSource) : IOpcXmlDaService
             RItemList = results.ToArray(),
         };
     }
-    public void Subscribe() => throw new NotImplementedException("Subscribe: pending subscription state machine.");
-    public void SubscriptionCancel() => throw new NotImplementedException("SubscriptionCancel: pending subscription state machine.");
+    public SubscribeResponse Subscribe(string? localeID, string? clientRequestHandle, int requestedSamplingRate, SubscribeRequestItem[] itemList)
+    {
+        var now = DateTime.UtcNow;
+        var items = (itemList ?? Array.Empty<SubscribeRequestItem>())
+            .Select(i => new SubscriptionItem(i.ItemName ?? i.ItemPath ?? string.Empty, i.ClientItemHandle))
+            .Where(i => !string.IsNullOrWhiteSpace(i.ItemPath))
+            .ToArray();
+        var sub = subscriptions.Create(items, requestedSamplingRate);
+
+        var initial = new List<ItemValue>();
+        foreach (var it in items)
+        {
+            var read = nvSource.ReadAsync(it.ItemPath).AsTask().GetAwaiter().GetResult();
+            if (read.Quality == NvQuality.Good)
+            {
+                sub.TryUpdateValue(it.ItemPath, read.Value);
+            }
+            initial.Add(ToItemValue(it, read));
+        }
+
+        return new SubscribeResponse
+        {
+            SubscribeResult = Reply(now, localeID, clientRequestHandle),
+            ServerSubHandle = sub.Handle,
+            RevisedSamplingRate = requestedSamplingRate,
+            RItemList = initial.ToArray(),
+        };
+    }
+
+    public SubscriptionPolledRefreshResponse SubscriptionPolledRefresh(string? localeID, string? clientRequestHandle, string serverSubHandle, bool returnAllItems)
+    {
+        var now = DateTime.UtcNow;
+        if (!subscriptions.TryGet(serverSubHandle, out var sub) || sub is null)
+        {
+            return new SubscriptionPolledRefreshResponse
+            {
+                SubscriptionPolledRefreshResult = Reply(now, localeID, clientRequestHandle),
+                RItemList = Array.Empty<ItemValue>(),
+            };
+        }
+
+        var changed = new List<ItemValue>();
+        foreach (var it in sub.Items)
+        {
+            var read = nvSource.ReadAsync(it.ItemPath).AsTask().GetAwaiter().GetResult();
+            if (read.Quality != NvQuality.Good)
+            {
+                if (returnAllItems) changed.Add(ToItemValue(it, read));
+                continue;
+            }
+            var isChange = sub.TryUpdateValue(it.ItemPath, read.Value);
+            if (isChange || returnAllItems)
+            {
+                changed.Add(ToItemValue(it, read));
+            }
+        }
+
+        return new SubscriptionPolledRefreshResponse
+        {
+            SubscriptionPolledRefreshResult = Reply(now, localeID, clientRequestHandle),
+            RItemList = changed.ToArray(),
+        };
+    }
+
+    public SubscriptionCancelResponse SubscriptionCancel(string serverSubHandle, string? clientRequestHandle) =>
+        new()
+        {
+            ReplyTime = DateTime.UtcNow,
+            ClientRequestHandle = clientRequestHandle,
+            Removed = subscriptions.Remove(serverSubHandle),
+        };
+
+    private static ItemValue ToItemValue(SubscriptionItem it, NvReadResult read) => new()
+    {
+        ItemName = it.ItemPath,
+        ItemPath = it.ItemPath,
+        ClientItemHandle = it.ClientItemHandle,
+        Value = Convert.ToHexString(read.Value),
+        Quality = read.Quality.ToString(),
+        Timestamp = read.TimestampUtc,
+        ErrorText = read.ErrorText,
+    };
+
+    private static ReplyBase Reply(DateTime rcv, string? locale, string? handle) => new()
+    {
+        RcvTime = rcv,
+        ReplyTime = DateTime.UtcNow,
+        ClientRequestHandle = handle,
+        RevisedLocaleID = locale,
+        ServerState = ServerState.Running,
+    };
     public void Browse() => throw new NotImplementedException("Browse: pending LonTalk address-space tree model.");
     public void GetProperties() => throw new NotImplementedException("GetProperties: pending item-metadata model.");
 }

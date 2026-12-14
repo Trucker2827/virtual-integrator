@@ -19,10 +19,13 @@ public interface IOpcXmlDaService
     WriteResponse Write(string? localeID, string? clientRequestHandle, WriteRequestItem[] itemList);
 
     [OperationContract(Action = OpcXmlDaNamespaces.XmlDa + "Subscribe")]
-    void Subscribe();
+    SubscribeResponse Subscribe(string? localeID, string? clientRequestHandle, int requestedSamplingRate, SubscribeRequestItem[] itemList);
+
+    [OperationContract(Action = OpcXmlDaNamespaces.XmlDa + "SubscriptionPolledRefresh")]
+    SubscriptionPolledRefreshResponse SubscriptionPolledRefresh(string? localeID, string? clientRequestHandle, string serverSubHandle, bool returnAllItems);
 
     [OperationContract(Action = OpcXmlDaNamespaces.XmlDa + "SubscriptionCancel")]
-    void SubscriptionCancel();
+    SubscriptionCancelResponse SubscriptionCancel(string serverSubHandle, string? clientRequestHandle);
 
     [OperationContract(Action = OpcXmlDaNamespaces.XmlDa + "Browse")]
     void Browse();
