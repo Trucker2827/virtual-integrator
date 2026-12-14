@@ -2,28 +2,62 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:VirtualIntegrator.Ui.ViewModels"
         mc:Ignorable="d"
         x:Class="VirtualIntegrator.Ui.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
         Title="Virtual Integrator"
         Width="1200" Height="800">
   <DockPanel>
     <Menu DockPanel.Dock="Top">
       <MenuItem Header="_File">
-        <MenuItem Header="_New Project..." />
-        <MenuItem Header="_Open..." />
+        <MenuItem Header="_Open Site..." Click="OnOpenSiteClick" />
         <Separator />
-        <MenuItem Header="E_xit" />
+        <MenuItem Header="E_xit" Click="OnExitClick" />
       </MenuItem>
       <MenuItem Header="_Network">
-        <MenuItem Header="_Scan Devices" />
-        <MenuItem Header="_Commission Device..." />
+        <MenuItem Header="_Scan Devices" IsEnabled="False" />
+        <MenuItem Header="_Commission Device..." IsEnabled="False" />
       </MenuItem>
       <MenuItem Header="_Help">
-        <MenuItem Header="_About" />
+        <MenuItem Header="_About" Click="OnAboutClick" />
       </MenuItem>
     </Menu>
-    <TextBlock Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center"
-               Text="Virtual Integrator — placeholder shell"
-               FontSize="18" Opacity="0.6" />
+
+    <Border DockPanel.Dock="Bottom" BorderBrush="#20000000" BorderThickness="0,1,0,0" Padding="8,4">
+      <TextBlock Text="{Binding StatusText}" Opacity="0.7" />
+    </Border>
+
+    <Grid ColumnDefinitions="320,4,*">
+      <TreeView Grid.Column="0"
+                ItemsSource="{Binding RootNodes}"
+                SelectedItem="{Binding SelectedNode, Mode=TwoWay}">
+        <TreeView.ItemTemplate>
+          <TreeDataTemplate ItemsSource="{Binding Children}" DataType="vm:TreeNodeViewModel">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{Binding Kind}" Opacity="0.5" FontSize="11" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+            </StackPanel>
+          </TreeDataTemplate>
+        </TreeView.ItemTemplate>
+      </TreeView>
+
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="#20000000" />
+
+      <Border Grid.Column="2" Padding="16">
+        <StackPanel Spacing="8">
+          <TextBlock Text="{Binding SelectedNode.Name, FallbackValue='(nothing selected)'}"
+                     FontSize="20" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding SelectedNode.Kind, FallbackValue=''}"
+                     Opacity="0.6" />
+          <Border BorderBrush="#20000000" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,8,0,0">
+            <TextBlock Text="{Binding SelectedDetails}"
+                       TextWrapping="Wrap"
+                       FontFamily="Consolas, Menlo, monospace"
+                       FontSize="12" />
+          </Border>
+        </StackPanel>
+      </Border>
+    </Grid>
   </DockPanel>
 </Window>
