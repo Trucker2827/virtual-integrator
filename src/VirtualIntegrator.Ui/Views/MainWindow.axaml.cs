@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using VirtualIntegrator.Ui.ViewModels;
@@ -48,6 +49,16 @@ public partial class MainWindow : Window
             desktop.Shutdown();
         }
     }
+
+    private void OnFloorPointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if ((e.KeyModifiers & KeyModifiers.Control) == 0) return;
+        var factor = e.Delta.Y > 0 ? 1.15 : 1.0 / 1.15;
+        _vm.Zoom *= factor;
+        e.Handled = true;
+    }
+
+    private void OnResetZoomClick(object? sender, RoutedEventArgs e) => _vm.ResetZoom();
 
     private async void OnAboutClick(object? sender, RoutedEventArgs e)
     {

@@ -55,6 +55,26 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         private set { if (_statusText != value) { _statusText = value; OnPropertyChanged(); } }
     }
 
+    private double _zoom = 1.0;
+    public const double MinZoom = 0.1;
+    public const double MaxZoom = 8.0;
+    public double Zoom
+    {
+        get => _zoom;
+        set
+        {
+            var clamped = Math.Clamp(value, MinZoom, MaxZoom);
+            if (Math.Abs(_zoom - clamped) > 0.0001)
+            {
+                _zoom = clamped;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ZoomPercent));
+            }
+        }
+    }
+    public string ZoomPercent => $"{Zoom * 100:F0}%";
+    public void ResetZoom() => Zoom = 1.0;
+
     public string SelectedDetails => SelectedNode?.Details ?? string.Empty;
 
     public void LoadSite(string path)
