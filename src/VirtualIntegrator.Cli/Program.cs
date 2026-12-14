@@ -32,5 +32,15 @@ var xifInfo = new Command("info", "Parse a XIF file and print device identity + 
 xifInfo.SetHandler((string path) => XifCommands.Info(path), xifPathArg);
 var xif = new Command("xif", "XIF (LonMark External Interface File) operations") { xifInfo };
 
-var root = new RootCommand("Virtual Integrator CLI") { lon, site, xif };
+var snvtList = new Command("list", "List seeded SNVT types.");
+snvtList.SetHandler(() => SnvtCommands.List());
+
+var snvtIndexArg = new Argument<int>("index", "SNVT index (e.g. 105 for SNVT_temp_p).");
+var snvtHexArg = new Argument<string>("hex", "Raw bytes as hex, big-endian.");
+var snvtDecode = new Command("decode", "Decode raw SNVT bytes into an engineering value.") { snvtIndexArg, snvtHexArg };
+snvtDecode.SetHandler((int i, string h) => SnvtCommands.Decode(i, h), snvtIndexArg, snvtHexArg);
+
+var snvt = new Command("snvt", "SNVT (Standard Network Variable Type) operations") { snvtList, snvtDecode };
+
+var root = new RootCommand("Virtual Integrator CLI") { lon, site, xif, snvt };
 return await root.InvokeAsync(args);
