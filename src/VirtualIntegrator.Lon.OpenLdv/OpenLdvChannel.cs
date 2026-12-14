@@ -91,9 +91,57 @@ public sealed class OpenLdvChannel : ILonChannel
         return ValueTask.CompletedTask;
     }
 
-    private ValueTask<ReadOnlyMemory<byte>> SendAndAwaitResponseAsync(LonMessage message, CancellationToken ct) =>
-        throw new NotImplementedException(
-            "Request/response correlation requires MsgInBuffer parser + transaction-ID tracking — pending.");
+    private async ValueTask<ReadOnlyMemory<byte>> SendAndAwaitResponseAsync(LonMessage message, CancellationToken ct)
+    {
+        if (message.Destination is not LonDestination.SubnetNode sn)
+        {
+            throw new NotSupportedException("Request/response currently requires a SubnetNode destination.");
+        }
+        var expectedSource = sn.ToAddress();
+
+        var outBuf = MsgOutBuffer.Encode(message);
+        OpenLdvException.ThrowIfError(
+            NativeMethods.Write(_handle, outBuf, outBuf.Length),
+            "ldv_write(request) failed");
+
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        var inBuf = new byte[256];
+        while (!ct.IsCancellationRequested && DateTime.UtcNow < deadline)
+        {
+            var err = NativeMethods.Read(_handle, inBuf, inBuf.Length, out var len);
+            if (err == LdvErr.NoMsgAvail)
+            {
+                await Task.Delay(25, ct).ConfigureAwait(false);
+                continue;
+            }
+            OpenLdvException.ThrowIfError(err, "ldv_read failed while awaiting response");
+
+            LonInboundMessage incoming;
+            try
+            {
+                incoming = MsgInBuffer.Decode(inBuf.AsSpan(0, len));
+            }
+            catch (NotImplementedException)
+            {
+                continue;
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+
+            if (IsMatchingResponse(incoming, expectedSource))
+            {
+                return incoming.Payload;
+            }
+        }
+
+        ct.ThrowIfCancellationRequested();
+        throw new TimeoutException($"No response from {expectedSource} within 3 seconds.");
+    }
+
+    internal static bool IsMatchingResponse(LonInboundMessage msg, LonAddress expectedSource) =>
+        msg.Kind == InboundKind.Response && msg.Source == expectedSource;
 
     public async ValueTask DisposeAsync()
     {
