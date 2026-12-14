@@ -130,7 +130,7 @@ public sealed class OpenLdvChannel : ILonChannel
                 continue;
             }
 
-            if (IsMatchingResponse(incoming, expectedSource))
+            if (incoming.IsResponseFrom(expectedSource))
             {
                 return incoming.Payload;
             }
@@ -139,9 +139,6 @@ public sealed class OpenLdvChannel : ILonChannel
         ct.ThrowIfCancellationRequested();
         throw new TimeoutException($"No response from {expectedSource} within 3 seconds.");
     }
-
-    internal static bool IsMatchingResponse(LonInboundMessage msg, LonAddress expectedSource) =>
-        msg.Kind == InboundKind.Response && msg.Source == expectedSource;
 
     public async ValueTask DisposeAsync()
     {

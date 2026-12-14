@@ -19,3 +19,9 @@ public enum InboundKind : byte
     Response = 0x16,    // niRESPONSE — response to a request we sent
     Completion = 0x10,  // niCOMPL — confirmed-service send completed
 }
+
+public static class LonInboundMessageExtensions
+{
+    public static bool IsResponseFrom(this LonInboundMessage msg, LonAddress expectedSource) =>
+        msg.Kind == InboundKind.Response && msg.Source == expectedSource;
+}

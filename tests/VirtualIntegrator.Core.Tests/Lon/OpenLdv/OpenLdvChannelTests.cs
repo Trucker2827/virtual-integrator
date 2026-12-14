@@ -1,14 +1,13 @@
 using VirtualIntegrator.Core.Lon;
 using VirtualIntegrator.Core.Lon.Protocol;
-using VirtualIntegrator.Lon.OpenLdv;
 using Xunit;
 
 namespace VirtualIntegrator.Core.Tests.Lon.OpenLdv;
 
-public class OpenLdvChannelTests
+public class ResponseMatcherTests
 {
     [Fact]
-    public void Matcher_accepts_response_from_expected_source()
+    public void IsResponseFrom_accepts_response_from_expected_source()
     {
         var msg = new LonInboundMessage(
             InboundKind.Response,
@@ -19,11 +18,11 @@ public class OpenLdvChannelTests
             Code: MessageCode.NmNvFetch,
             Payload: new byte[] { 0x42 });
 
-        Assert.True(OpenLdvChannel.IsMatchingResponse(msg, new LonAddress(0, 2, 3)));
+        Assert.True(msg.IsResponseFrom(new LonAddress(0, 2, 3)));
     }
 
     [Fact]
-    public void Matcher_rejects_response_from_different_source()
+    public void IsResponseFrom_rejects_response_from_different_source()
     {
         var msg = new LonInboundMessage(
             InboundKind.Response,
@@ -33,11 +32,11 @@ public class OpenLdvChannelTests
             MessageCode.NmNvFetch,
             Array.Empty<byte>());
 
-        Assert.False(OpenLdvChannel.IsMatchingResponse(msg, new LonAddress(0, 2, 4)));
+        Assert.False(msg.IsResponseFrom(new LonAddress(0, 2, 4)));
     }
 
     [Fact]
-    public void Matcher_rejects_non_response_kinds()
+    public void IsResponseFrom_rejects_non_response_kinds()
     {
         var incoming = new LonInboundMessage(
             InboundKind.Incoming,
@@ -48,7 +47,7 @@ public class OpenLdvChannelTests
             Array.Empty<byte>());
         var completion = incoming with { Kind = InboundKind.Completion };
 
-        Assert.False(OpenLdvChannel.IsMatchingResponse(incoming, new LonAddress(0, 2, 3)));
-        Assert.False(OpenLdvChannel.IsMatchingResponse(completion, new LonAddress(0, 2, 3)));
+        Assert.False(incoming.IsResponseFrom(new LonAddress(0, 2, 3)));
+        Assert.False(completion.IsResponseFrom(new LonAddress(0, 2, 3)));
     }
 }
