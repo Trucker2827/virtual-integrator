@@ -42,14 +42,15 @@ public static class MsgOutBuffer
 
     public static byte[] Encode(LonMessage message)
     {
-        if (message.Destination is not LonDestination.SubnetNode subnetNode)
+        var (addrFmt, addrBytes, writeAddr) = message.Destination switch
         {
-            throw new NotImplementedException(
-                $"Address format {message.Destination.GetType().Name} not yet encoded — SubnetNode is the only wired format in this iteration.");
-        }
+            LonDestination.SubnetNode sn => ((byte)0x02, 5, (Action<byte[], int>)((buf, p) => WriteSubnetNodeAddressing(buf, p, sn, message.Service))),
+            LonDestination.Broadcast bc => ((byte)0x00, 3, (Action<byte[], int>)((buf, p) => WriteBroadcastAddressing(buf, p, bc))),
+            _ => throw new NotImplementedException(
+                $"Address format {message.Destination.GetType().Name} not yet encoded — SubnetNode and Broadcast are wired so far."),
+        };
 
         var apduLen = 1 + message.Payload.Length;
-        const int addrBytes = 5;
         const int hdrBytes = 2; // ExplicitMsgHdr (flags + addr-length)
         var payloadLen = hdrBytes + addrBytes + apduLen;
 
@@ -68,25 +69,36 @@ public static class MsgOutBuffer
         if (message.Priority) flags |= 0x80;
         flags |= (byte)(((byte)message.Service & 0x03) << 4);
         if (message.Authenticated) flags |= 0x08;
-        flags |= 0x02; // addrFmt = SUBNET/NODE
+        flags |= addrFmt;
         buffer[p++] = flags;
 
-        // ExplicitMsgHdr byte 1: length of the addressing block
         buffer[p++] = (byte)addrBytes;
+        writeAddr(buffer, p);
+        p += addrBytes;
 
-        // SUBNET/NODE addressing — 5 bytes
-        buffer[p++] = subnetNode.Subnet;
-        buffer[p++] = (byte)(subnetNode.Node | 0x80);
-        buffer[p++] = (byte)((DefaultRepeatTimerIndex << 4) | (DefaultRetryCount & 0x0F));
-        buffer[p++] = DefaultTransmitTimerIndex;
-        buffer[p++] = message.Service == ServiceType.Request ? DefaultReceiveTimerIndex : (byte)0;
-
-        // APDU
         buffer[p++] = message.Code;
         if (!message.Payload.IsEmpty)
         {
             message.Payload.Span.CopyTo(buffer.AsSpan(p));
         }
         return buffer;
+    }
+
+    private static void WriteSubnetNodeAddressing(byte[] buf, int p, LonDestination.SubnetNode sn, ServiceType service)
+    {
+        buf[p + 0] = sn.Subnet;
+        buf[p + 1] = (byte)(sn.Node | 0x80);
+        buf[p + 2] = (byte)((DefaultRepeatTimerIndex << 4) | (DefaultRetryCount & 0x0F));
+        buf[p + 3] = DefaultTransmitTimerIndex;
+        buf[p + 4] = service == ServiceType.Request ? DefaultReceiveTimerIndex : (byte)0;
+    }
+
+    private static void WriteBroadcastAddressing(byte[] buf, int p, LonDestination.Broadcast bc)
+    {
+        // Broadcast: 3 bytes [subnet][retry|repeat][tx_timer].
+        // Subnet = 0 → domain-wide broadcast; subnet != 0 → that subnet only.
+        buf[p + 0] = bc.Subnet;
+        buf[p + 1] = (byte)((DefaultRepeatTimerIndex << 4) | (DefaultRetryCount & 0x0F));
+        buf[p + 2] = DefaultTransmitTimerIndex;
     }
 }

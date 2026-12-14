@@ -60,10 +60,27 @@ public class MsgOutBufferTests
     }
 
     [Fact]
-    public void Non_SubnetNode_destinations_still_throw()
+    public void Broadcast_QueryId_encodes_addrFmt_0_with_3_addr_bytes()
     {
         var msg = new LonMessage(
             new LonDestination.Broadcast(0, 0),
+            ServiceType.Request,
+            MessageCode.NmQueryId,
+            ReadOnlyMemory<byte>.Empty);
+
+        var buf = MsgOutBuffer.Encode(msg);
+
+        // Service=REQUEST(11)<<4 = 0x30 | addrFmt=BROADCAST(000) = 0x30
+        Assert.Equal(0x30, buf[2]);
+        Assert.Equal(0x03, buf[3]);
+        Assert.Equal(MessageCode.NmQueryId, buf[^1]);
+    }
+
+    [Fact]
+    public void Group_destinations_still_throw()
+    {
+        var msg = new LonMessage(
+            new LonDestination.Group(0, 1),
             ServiceType.Unacknowledged,
             MessageCode.NmWink,
             ReadOnlyMemory<byte>.Empty);

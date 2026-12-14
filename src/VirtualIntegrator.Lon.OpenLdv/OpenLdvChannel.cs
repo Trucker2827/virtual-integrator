@@ -18,8 +18,56 @@ public sealed class OpenLdvChannel : ILonChannel
         return new OpenLdvChannel { _handle = handle };
     }
 
-    public IAsyncEnumerable<LonAddress> ScanAsync(CancellationToken ct = default) =>
-        throw new NotImplementedException("Scan: iterate NM QueryId broadcast with response collection — pending MsgOutBuffer.Encode.");
+    public async IAsyncEnumerable<LonAddress> ScanAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var query = new LonMessage(
+            new LonDestination.Broadcast(0, 0),
+            ServiceType.Request,
+            MessageCode.NmQueryId,
+            ReadOnlyMemory<byte>.Empty);
+        var outBuf = MsgOutBuffer.Encode(query);
+        OpenLdvException.ThrowIfError(
+            NativeMethods.Write(_handle, outBuf, outBuf.Length),
+            "ldv_write(QueryId broadcast) failed");
+
+        var seen = new HashSet<LonAddress>();
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        var inBuf = new byte[256];
+        while (!ct.IsCancellationRequested && DateTime.UtcNow < deadline)
+        {
+            var err = NativeMethods.Read(_handle, inBuf, inBuf.Length, out var len);
+            if (err == LdvErr.NoMsgAvail)
+            {
+                await Task.Delay(50, ct).ConfigureAwait(false);
+                continue;
+            }
+            OpenLdvException.ThrowIfError(err, "ldv_read failed during scan");
+
+            LonInboundMessage msg;
+            try
+            {
+                msg = MsgInBuffer.Decode(inBuf.AsSpan(0, len));
+            }
+            catch (NotImplementedException)
+            {
+                continue;
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+
+            if (msg.Code != (MessageCode.NmQueryId | MessageCode.ResponseBit) &&
+                msg.Code != MessageCode.NmRespondToQuery)
+            {
+                continue;
+            }
+            if (seen.Add(msg.Source))
+            {
+                yield return msg.Source;
+            }
+        }
+    }
 
     public ValueTask<ReadOnlyMemory<byte>> ReadNvAsync(LonAddress address, int nvIndex, CancellationToken ct = default)
     {
