@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>VirtualIntegrator.OpcServer</RootNamespace>
+    <AssemblyName>VirtualIntegrator.OpcServer</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VirtualIntegrator.Core\VirtualIntegrator.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="SoapCore" Version="1.1.0.51" />
+  </ItemGroup>
+</Project>
