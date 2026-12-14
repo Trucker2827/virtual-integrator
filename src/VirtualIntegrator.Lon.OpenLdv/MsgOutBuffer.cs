@@ -2,27 +2,91 @@ using VirtualIntegrator.Core.Lon.Protocol;
 
 namespace VirtualIntegrator.Lon.OpenLdv;
 
-// OpenLDV / Neuron Interface Unit (NIU) framing. Every write to the LDV
-// handle is a NIU packet laid out as:
+// Encodes a LonTalk application message as the byte sequence expected by the
+// Echelon Network Interface Unit (NIU) via OpenLDV. Layout follows the OpenLDV
+// Programmer's Guide §4 and the public `izot/lon-stack-ex` header `ni_msg.h`:
 //
-//   [ niCmd ][ niLen ][ msgOut header ][ data... ]
+//   byte 0  : niCmd  — 0x12 (niCOMM: app message out, non-priority queue)
+//   byte 1  : length — length of everything that follows (max 254)
+//   byte 2  : ExplicitMsgHdr byte 0
+//               bit 7 : priority           (0 = non-priority)
+//               bit 6 : alt-path           (0)
+//               bits 5-4 : service type    (00=ACKD, 01=REPEATED, 10=UNACKD, 11=REQUEST)
+//               bit 3 : authenticated      (0 unless app requests auth)
+//               bits 2-0 : addrFmt         (000=BROADCAST, 001=GROUP, 010=SUBNET/NODE, 011=NEURON_ID, 100=MULTICAST)
+//   byte 3  : ExplicitMsgHdr byte 1 — length of the following addressing bytes (not counting APDU)
+//   bytes 4-N : addressing payload
+//   byte N+1 : APDU code (application-layer message code)
+//   bytes … : APDU data
 //
-// where niCmd is niCOMM (0x12) for outbound application messages. The
-// msgOut header encodes service type, authentication, tag, domain index,
-// addressing format, and the destination addressing bytes. Exact bit layout
-// is specified in the OpenLDV Programmer's Guide §4 and in `ni_msg.h` from
-// the public izot/lon-stack-ex source — this encoder is intentionally
-// incomplete and will be filled in with a tested bit-exact implementation
-// in a follow-up commit. Keeping it stubbed prevents us from shipping
-// plausible-but-wrong packets to real hardware.
-internal static class MsgOutBuffer
+// SUBNET/NODE addressing (addrFmt=2) uses these 5 address bytes:
+//   [0] destination subnet
+//   [1] destination node OR'd with 0x80 (the 0x80 flag marks "subnet/node" selector)
+//   [2] retry count (low nibble) | repeat timer code (high nibble)
+//   [3] transmit timer code
+//   [4] receive timer code (only used for REQUEST; 0 for other service types)
+//
+// Reference bytes here are a best-effort reading of the public docs and will
+// be verified against a real device when the first wire test lands. Each
+// potentially-ambiguous field is called out below.
+public static class MsgOutBuffer
 {
     public const byte NiCommCode = 0x12;
 
+    // Default transaction-layer timer indices (per OpenLDV §4; values are
+    // indices into the standard timer tables, NOT raw milliseconds).
+    private const byte DefaultRetryCount = 3;
+    private const byte DefaultRepeatTimerIndex = 8;    // ~96 ms
+    private const byte DefaultTransmitTimerIndex = 12; // ~1536 ms
+    private const byte DefaultReceiveTimerIndex = 12;  // request-only
+
     public static byte[] Encode(LonMessage message)
     {
-        _ = message;
-        throw new NotImplementedException(
-            "NIU msgOut bit-layout pending cross-check against OpenLDV Programmer's Guide §4 + izot ni_msg.h.");
+        if (message.Destination is not LonDestination.SubnetNode subnetNode)
+        {
+            throw new NotImplementedException(
+                $"Address format {message.Destination.GetType().Name} not yet encoded — SubnetNode is the only wired format in this iteration.");
+        }
+
+        var apduLen = 1 + message.Payload.Length;
+        const int addrBytes = 5;
+        const int hdrBytes = 2; // ExplicitMsgHdr (flags + addr-length)
+        var payloadLen = hdrBytes + addrBytes + apduLen;
+
+        if (payloadLen > 254)
+        {
+            throw new ArgumentException($"message too large for NIU packet: {payloadLen} bytes.", nameof(message));
+        }
+
+        var buffer = new byte[2 + payloadLen];
+        int p = 0;
+        buffer[p++] = NiCommCode;
+        buffer[p++] = (byte)payloadLen;
+
+        // ExplicitMsgHdr byte 0: flags + service + addrFmt
+        byte flags = 0;
+        if (message.Priority) flags |= 0x80;
+        flags |= (byte)(((byte)message.Service & 0x03) << 4);
+        if (message.Authenticated) flags |= 0x08;
+        flags |= 0x02; // addrFmt = SUBNET/NODE
+        buffer[p++] = flags;
+
+        // ExplicitMsgHdr byte 1: length of the addressing block
+        buffer[p++] = (byte)addrBytes;
+
+        // SUBNET/NODE addressing — 5 bytes
+        buffer[p++] = subnetNode.Subnet;
+        buffer[p++] = (byte)(subnetNode.Node | 0x80);
+        buffer[p++] = (byte)((DefaultRepeatTimerIndex << 4) | (DefaultRetryCount & 0x0F));
+        buffer[p++] = DefaultTransmitTimerIndex;
+        buffer[p++] = message.Service == ServiceType.Request ? DefaultReceiveTimerIndex : (byte)0;
+
+        // APDU
+        buffer[p++] = message.Code;
+        if (!message.Payload.IsEmpty)
+        {
+            message.Payload.Span.CopyTo(buffer.AsSpan(p));
+        }
+        return buffer;
     }
 }

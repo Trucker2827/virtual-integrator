@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\VirtualIntegrator.Core\VirtualIntegrator.Core.csproj" />
+    <ProjectReference Include="..\..\src\VirtualIntegrator.Lon.OpenLdv\VirtualIntegrator.Lon.OpenLdv.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
