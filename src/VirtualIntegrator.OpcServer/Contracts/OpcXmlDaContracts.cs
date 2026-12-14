@@ -75,3 +75,31 @@ public class ReadResponse
     [DataMember] public ReplyBase ReadResult { get; set; } = new();
     [DataMember] public ItemValue[] RItemList { get; set; } = Array.Empty<ItemValue>();
 }
+
+[DataContract(Namespace = OpcXmlDaNamespaces.XmlDa)]
+public class WriteRequestItem
+{
+    [DataMember] public string? ItemName { get; set; }
+    [DataMember] public string? ItemPath { get; set; }
+    [DataMember] public string? ClientItemHandle { get; set; }
+    // Hex-encoded bytes for v1 (OPC XML-DA 1.0 uses a typed xsd:anyType; we keep
+    // it simple while the backend is byte-oriented).
+    [DataMember] public string? Value { get; set; }
+}
+
+[DataContract(Namespace = OpcXmlDaNamespaces.XmlDa)]
+public class WriteReplyItem
+{
+    [DataMember] public string? ItemName { get; set; }
+    [DataMember] public string? ItemPath { get; set; }
+    [DataMember] public string? ClientItemHandle { get; set; }
+    [DataMember] public bool Success { get; set; }
+    [DataMember] public string? ErrorText { get; set; }
+}
+
+[DataContract(Namespace = OpcXmlDaNamespaces.XmlDa)]
+public class WriteResponse
+{
+    [DataMember] public ReplyBase WriteResult { get; set; } = new();
+    [DataMember] public WriteReplyItem[] RItemList { get; set; } = Array.Empty<WriteReplyItem>();
+}

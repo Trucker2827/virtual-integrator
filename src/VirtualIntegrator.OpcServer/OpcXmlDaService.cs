@@ -82,7 +82,58 @@ public sealed class OpcXmlDaService(INvSource nvSource) : IOpcXmlDaService
         };
     }
 
-    public void Write() => throw new NotImplementedException("Write: wraps nvSource.WriteAsync — contracts pending.");
+    public WriteResponse Write(string? localeID, string? clientRequestHandle, WriteRequestItem[] itemList)
+    {
+        var now = DateTime.UtcNow;
+        var results = new List<WriteReplyItem>(itemList?.Length ?? 0);
+        foreach (var item in itemList ?? Array.Empty<WriteRequestItem>())
+        {
+            var path = item.ItemName ?? item.ItemPath ?? string.Empty;
+            var reply = new WriteReplyItem
+            {
+                ItemName = item.ItemName,
+                ItemPath = item.ItemPath,
+                ClientItemHandle = item.ClientItemHandle,
+            };
+            if (!TagPath.TryParse(path, out var tag))
+            {
+                reply.Success = false;
+                reply.ErrorText = $"malformed item path '{path}' (expected 'subnet/node/nvIndex')";
+                results.Add(reply);
+                continue;
+            }
+            byte[] bytes;
+            try
+            {
+                bytes = string.IsNullOrEmpty(item.Value) ? Array.Empty<byte>() : Convert.FromHexString(item.Value);
+            }
+            catch (FormatException)
+            {
+                reply.Success = false;
+                reply.ErrorText = "value must be an even-length hex string";
+                results.Add(reply);
+                continue;
+            }
+
+            var ok = nvSource.WriteAsync(tag.ToString(), bytes).AsTask().GetAwaiter().GetResult();
+            reply.Success = ok;
+            reply.ErrorText = ok ? null : "nvSource.WriteAsync returned false (no LonTalk channel configured?)";
+            results.Add(reply);
+        }
+
+        return new WriteResponse
+        {
+            WriteResult = new ReplyBase
+            {
+                RcvTime = now,
+                ReplyTime = DateTime.UtcNow,
+                ClientRequestHandle = clientRequestHandle,
+                RevisedLocaleID = localeID,
+                ServerState = ServerState.Running,
+            },
+            RItemList = results.ToArray(),
+        };
+    }
     public void Subscribe() => throw new NotImplementedException("Subscribe: pending subscription state machine.");
     public void SubscriptionCancel() => throw new NotImplementedException("SubscriptionCancel: pending subscription state machine.");
     public void Browse() => throw new NotImplementedException("Browse: pending LonTalk address-space tree model.");

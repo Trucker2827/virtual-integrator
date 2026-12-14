@@ -16,7 +16,7 @@ public interface IOpcXmlDaService
     ReadResponse Read(string? localeID, string? clientRequestHandle, ReadRequestItem[] itemList);
 
     [OperationContract(Action = OpcXmlDaNamespaces.XmlDa + "Write")]
-    void Write();
+    WriteResponse Write(string? localeID, string? clientRequestHandle, WriteRequestItem[] itemList);
 
     [OperationContract(Action = OpcXmlDaNamespaces.XmlDa + "Subscribe")]
     void Subscribe();
