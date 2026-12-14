@@ -18,7 +18,7 @@ app.MapGet("/", () => Results.Ok(new
 
 app.MapGet("/status", (IOpcXmlDaService svc) => Results.Ok(svc.GetStatus(null, null)));
 
-app.UseSoapEndpoint<IOpcXmlDaService>("/opc", new SoapEncoderOptions
+((IApplicationBuilder)app).UseSoapEndpoint<IOpcXmlDaService>("/opc", new SoapEncoderOptions
 {
     MessageVersion = MessageVersion.Soap11,
 }, SoapSerializer.DataContractSerializer);
