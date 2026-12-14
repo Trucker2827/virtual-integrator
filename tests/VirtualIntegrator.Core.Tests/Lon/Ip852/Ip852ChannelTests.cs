@@ -44,6 +44,52 @@ public class Ip852ChannelTests
     }
 
     [Fact]
+    public async Task ScanAsync_yields_a_responder_that_sends_a_QueryId_reply_to_our_port()
+    {
+        // Peer listens for the broadcast; when it arrives, peer replies to the
+        // sender with a synthetic QueryId response packet. The channel's
+        // ScanAsync should yield the peer's (subnet, node) once.
+        using var peer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var peerEp = (IPEndPoint)peer.Client.LocalEndPoint!;
+
+        var channel = new Ip852Channel(
+            localEndpoint: new IPEndPoint(IPAddress.Loopback, 0),
+            configServer: peerEp,
+            sourceSubnet: 1, sourceNode: 2);
+
+        var response = new LonMessage(
+            new LonDestination.SubnetNode(0, 1, 2),
+            ServiceType.Request,
+            (byte)(MessageCode.NmQueryId | MessageCode.ResponseBit),
+            ReadOnlyMemory<byte>.Empty);
+        var innerPdu = LonTalkL2Pdu.Encode(response, sourceSubnet: 5, sourceNode: 7);
+        var header = new Ip852Header(Ip852PacketType.Ip852, 0, 2, 0, 0xABCDEF01, 1, 0);
+        var frame = new byte[Ip852FrameCodec.FixedHeaderSize + innerPdu.Length];
+        Ip852FrameCodec.Encode(frame, header, ReadOnlySpan<byte>.Empty, innerPdu);
+
+        var replyTask = Task.Run(async () =>
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            var inbound = await peer.ReceiveAsync(cts.Token);
+            await peer.SendAsync(frame, inbound.RemoteEndPoint);
+        });
+
+        var sources = new List<LonSource>();
+        await foreach (var src in channel.ScanAsync())
+        {
+            sources.Add(src);
+        }
+        await replyTask;
+
+        Assert.Single(sources);
+        var sn = Assert.IsType<LonSource.SubnetNode>(sources[0]);
+        Assert.Equal(5, sn.Subnet);
+        Assert.Equal(7, sn.Node);
+
+        await channel.DisposeAsync();
+    }
+
+    [Fact]
     public async Task Sequence_counter_increments_per_send()
     {
         using var peer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
