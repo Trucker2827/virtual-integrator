@@ -40,13 +40,31 @@ public sealed class TreeNodeViewModel
 
     private static TreeNodeViewModel FromPage(GraphicPage p)
     {
-        var details = $"Path: {p.Path}\nKind: {p.Kind}\nEmbedded images: {p.EmbeddedImages.Count}\nLabels: {p.Labels.Count}\nObject classes: {string.Join(", ", p.ObjectClasses)}";
+        var objBreakdown = p.Objects
+            .GroupBy(o => o.ClassName)
+            .OrderByDescending(g => g.Count())
+            .Select(g => $"{g.Key} × {g.Count()}");
+        var details =
+            $"Path: {p.Path}\n" +
+            $"Kind: {p.Kind}\n" +
+            $"Embedded images: {p.EmbeddedImages.Count}\n" +
+            $"Labels: {p.Labels.Count}\n" +
+            $"Object classes: {string.Join(", ", p.ObjectClasses)}\n" +
+            $"Object instances ({p.Objects.Count}): {string.Join(", ", objBreakdown)}";
         return new TreeNodeViewModel(p.Name, "Page", details, Array.Empty<TreeNodeViewModel>(), FirstImageBytes(p.EmbeddedImages));
     }
 
     private static TreeNodeViewModel FromDevice(DeviceInstance d)
     {
-        var details = $"Path: {d.Path}\nEmbedded images: {d.EmbeddedImages.Count}\nLabels: {d.Labels.Count}";
+        var objBreakdown = d.Objects
+            .GroupBy(o => o.ClassName)
+            .OrderByDescending(g => g.Count())
+            .Select(g => $"{g.Key} × {g.Count()}");
+        var details =
+            $"Path: {d.Path}\n" +
+            $"Embedded images: {d.EmbeddedImages.Count}\n" +
+            $"Labels: {d.Labels.Count}\n" +
+            $"Object instances ({d.Objects.Count}): {string.Join(", ", objBreakdown)}";
         return new TreeNodeViewModel(d.Name, "Device", details, Array.Empty<TreeNodeViewModel>(), FirstImageBytes(d.EmbeddedImages));
     }
 

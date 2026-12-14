@@ -14,7 +14,7 @@ public class OleGraphicReaderTests
         {
             CreateSyntheticCompoundFile(temp, "Graphics", BuildGraphicsStream());
 
-            var (images, labels, classes) = OleGraphicReader.Read(temp);
+            var (images, labels, classes, _) = OleGraphicReader.Read(temp);
 
             Assert.Single(images);
             Assert.Equal(ImageKind.Png, images[0].Kind);
@@ -35,10 +35,45 @@ public class OleGraphicReaderTests
         {
             CreateSyntheticCompoundFile(temp, "Other", new byte[] { 1, 2, 3 });
 
-            var (images, labels, classes) = OleGraphicReader.Read(temp);
+            var (images, labels, classes, objects) = OleGraphicReader.Read(temp);
             Assert.Empty(images);
             Assert.Empty(labels);
             Assert.Empty(classes);
+            Assert.Empty(objects);
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
+    [Fact]
+    public void ScanObjectMarkers_detects_MFC_style_class_markers_with_schema_and_length()
+    {
+        var temp = Path.GetTempFileName();
+        try
+        {
+            using var ms = new MemoryStream();
+            // Pre-marker noise
+            ms.Write(new byte[] { 0x00, 0x11, 0x22 });
+            // Object 1: 0xFFFF schema=0 len=13 "CHyperFrameOb"
+            ms.Write(new byte[] { 0xFF, 0xFF, 0x00, 0x00, 0x0D, 0x00 });
+            ms.Write(System.Text.Encoding.ASCII.GetBytes("CHyperFrameOb"));
+            // Random bytes between
+            ms.Write(new byte[] { 0x02, 0xCD, 0xCD, 0xBA });
+            // Object 2: 0xFFFF schema=2 len=7 "CRectOb"
+            ms.Write(new byte[] { 0xFF, 0xFF, 0x02, 0x00, 0x07, 0x00 });
+            ms.Write(System.Text.Encoding.ASCII.GetBytes("CRectOb"));
+
+            CreateSyntheticCompoundFile(temp, "Graphics", ms.ToArray());
+
+            var (_, _, _, objects) = OleGraphicReader.Read(temp);
+
+            Assert.Equal(2, objects.Count);
+            Assert.Equal("CHyperFrameOb", objects[0].ClassName);
+            Assert.Equal(0, objects[0].Schema);
+            Assert.Equal("CRectOb", objects[1].ClassName);
+            Assert.Equal(2, objects[1].Schema);
         }
         finally
         {

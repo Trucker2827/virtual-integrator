@@ -8,7 +8,7 @@ namespace VirtualIntegrator.Core.Sites;
 // object-class names present. Full vector geometry decoding is deferred.
 public static class OleGraphicReader
 {
-    public static (IReadOnlyList<CarvedImage> images, IReadOnlyList<string> labels, IReadOnlyList<string> classes) Read(string path)
+    public static (IReadOnlyList<CarvedImage> images, IReadOnlyList<string> labels, IReadOnlyList<string> classes, IReadOnlyList<OleGraphObject> objects) Read(string path)
     {
         byte[] graphics;
         try
@@ -16,7 +16,7 @@ public static class OleGraphicReader
             using var root = RootStorage.OpenRead(path);
             if (!root.TryOpenStream("Graphics", out var stream) || stream is null)
             {
-                return (Array.Empty<CarvedImage>(), Array.Empty<string>(), Array.Empty<string>());
+                return (Array.Empty<CarvedImage>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<OleGraphObject>());
             }
             using (stream)
             {
@@ -32,12 +32,53 @@ public static class OleGraphicReader
         }
         catch (FileFormatException)
         {
-            return (Array.Empty<CarvedImage>(), Array.Empty<string>(), Array.Empty<string>());
+            return (Array.Empty<CarvedImage>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<OleGraphObject>());
         }
 
         var images = CarveImages(graphics);
         var (labels, classes) = ScanAscii(graphics);
-        return (images, labels, classes);
+        var objects = ScanObjectMarkers(graphics);
+        return (images, labels, classes, objects);
+    }
+
+    // MFC-style new-class marker: 0xFFFF <schema:LE-u16> <nameLen:LE-u16> <ASCII name>
+    // Validates class-name shape: starts with 'C' + uppercase letter, then
+    // alphanumeric or underscore, length 4..64. This is tighter than the
+    // free-form ASCII scan in ScanAscii() so we only pick up real object
+    // instances, not labels that happen to begin with 'C'.
+    private static List<OleGraphObject> ScanObjectMarkers(byte[] buf)
+    {
+        var list = new List<OleGraphObject>();
+        for (int i = 0; i <= buf.Length - 8; i++)
+        {
+            if (buf[i] != 0xFF || buf[i + 1] != 0xFF) continue;
+            var schema = (ushort)(buf[i + 2] | (buf[i + 3] << 8));
+            var nameLen = (ushort)(buf[i + 4] | (buf[i + 5] << 8));
+            if (nameLen < 4 || nameLen > 64) continue;
+            if (i + 6 + nameLen > buf.Length) continue;
+
+            var nameStart = i + 6;
+            if (buf[nameStart] != (byte)'C') continue;
+            if (buf[nameStart + 1] is < (byte)'A' or > (byte)'Z') continue;
+            bool ok = true;
+            for (int k = 2; k < nameLen; k++)
+            {
+                var b = buf[nameStart + k];
+                bool printable = (b >= (byte)'A' && b <= (byte)'Z')
+                               || (b >= (byte)'a' && b <= (byte)'z')
+                               || (b >= (byte)'0' && b <= (byte)'9')
+                               || b == (byte)'_';
+                if (!printable) { ok = false; break; }
+            }
+            if (!ok) continue;
+
+            var name = System.Text.Encoding.ASCII.GetString(buf, nameStart, nameLen);
+            list.Add(new OleGraphObject(name, i, schema));
+            // Advance past the marker + name — schema doesn't include per-object body size,
+            // so we can't skip the whole object; +5+nameLen avoids rematching the current marker.
+            i += 5 + nameLen;
+        }
+        return list;
     }
 
     private static List<CarvedImage> CarveImages(byte[] buf)

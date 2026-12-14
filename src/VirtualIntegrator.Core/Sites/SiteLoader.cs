@@ -83,12 +83,12 @@ public static class SiteLoader
         var name = Path.GetFileNameWithoutExtension(path);
         try
         {
-            var (images, labels, classes) = OleGraphicReader.Read(path);
-            return new GraphicPage(name, path, kind, images, labels, classes);
+            var (images, labels, classes, objects) = OleGraphicReader.Read(path);
+            return new GraphicPage(name, path, kind, images, labels, classes, objects);
         }
         catch (Exception)
         {
-            return new GraphicPage(name, path, kind, Array.Empty<CarvedImage>(), Array.Empty<string>(), Array.Empty<string>());
+            return new GraphicPage(name, path, kind, Array.Empty<CarvedImage>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<OleGraphObject>());
         }
     }
 
@@ -97,12 +97,12 @@ public static class SiteLoader
         var name = Path.GetFileNameWithoutExtension(path);
         try
         {
-            var (images, labels, _) = OleGraphicReader.Read(path);
-            return new DeviceInstance(name, path, images, labels);
+            var (images, labels, _, objects) = OleGraphicReader.Read(path);
+            return new DeviceInstance(name, path, images, labels, objects);
         }
         catch (Exception)
         {
-            return new DeviceInstance(name, path, Array.Empty<CarvedImage>(), Array.Empty<string>());
+            return new DeviceInstance(name, path, Array.Empty<CarvedImage>(), Array.Empty<string>(), Array.Empty<OleGraphObject>());
         }
     }
 }
