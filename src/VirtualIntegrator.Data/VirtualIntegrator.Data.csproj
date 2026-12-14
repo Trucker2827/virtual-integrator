@@ -2,6 +2,8 @@
   <PropertyGroup>
     <RootNamespace>VirtualIntegrator.Data</RootNamespace>
     <AssemblyName>VirtualIntegrator.Data</AssemblyName>
+    <!-- CA1861: EF Core migrations use inline string[] literals for composite indexes — idiomatic. -->
+    <NoWarn>$(NoWarn);CA1861</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\VirtualIntegrator.Core\VirtualIntegrator.Core.csproj" />
