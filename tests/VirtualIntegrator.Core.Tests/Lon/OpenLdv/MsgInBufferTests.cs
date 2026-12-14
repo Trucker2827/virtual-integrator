@@ -27,8 +27,9 @@ public class MsgInBufferTests
         Assert.Equal(ServiceType.Unacknowledged, msg.Service);
         Assert.False(msg.Authenticated);
         Assert.False(msg.Priority);
-        Assert.Equal(2, msg.Source.Subnet);
-        Assert.Equal(5, msg.Source.Node);
+        var sn = Assert.IsType<LonSource.SubnetNode>(msg.Source);
+        Assert.Equal(2, sn.Subnet);
+        Assert.Equal(5, sn.Node);
         Assert.Equal(0x80, msg.Code);
         Assert.Equal(new byte[] { 0xDE, 0xAD, 0xBE, 0xEF }, msg.Payload.ToArray());
     }
@@ -62,7 +63,27 @@ public class MsgInBufferTests
     }
 
     [Fact]
-    public void Non_subnet_node_source_addressing_throws()
+    public void Decodes_niRESPONSE_from_NeuronId_source()
+    {
+        // niRESPONSE, REQUEST service, addrFmt=NEURON_ID (011), flags=0x33
+        // addrLen=7, src_subnet=0, 6 neuron-id bytes, APDU: NM query-id response
+        byte[] packet =
+        {
+            0x16, 0x0A,
+            0x33, 0x07,
+            0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66,
+            MessageCode.NmQueryId | MessageCode.ResponseBit,
+        };
+
+        var msg = MsgInBuffer.Decode(packet);
+
+        var nid = Assert.IsType<LonSource.NeuronId>(msg.Source);
+        Assert.Equal(0, nid.Subnet);
+        Assert.Equal(new byte[] { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 }, nid.Id);
+    }
+
+    [Fact]
+    public void Unsupported_source_addr_format_throws()
     {
         // addrFmt = BROADCAST (000) — not yet supported inbound
         byte[] packet = { 0x18, 0x04, 0x20, 0x02, 0x00, 0x00, 0x70 };

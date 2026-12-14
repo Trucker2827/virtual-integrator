@@ -62,9 +62,11 @@ public sealed class OpenLdvChannel : ILonChannel
             {
                 continue;
             }
-            if (seen.Add(msg.Source))
+            if (msg.Source is not LonSource.SubnetNode sn) continue;
+            var addr = sn.ToAddress();
+            if (seen.Add(addr))
             {
-                yield return msg.Source;
+                yield return addr;
             }
         }
     }

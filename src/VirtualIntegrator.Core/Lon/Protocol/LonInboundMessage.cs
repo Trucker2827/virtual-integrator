@@ -9,7 +9,7 @@ public sealed record LonInboundMessage(
     ServiceType Service,
     bool Authenticated,
     bool Priority,
-    LonAddress Source,
+    LonSource Source,
     byte Code,
     ReadOnlyMemory<byte> Payload);
 
@@ -23,5 +23,7 @@ public enum InboundKind : byte
 public static class LonInboundMessageExtensions
 {
     public static bool IsResponseFrom(this LonInboundMessage msg, LonAddress expectedSource) =>
-        msg.Kind == InboundKind.Response && msg.Source == expectedSource;
+        msg.Kind == InboundKind.Response &&
+        msg.Source is LonSource.SubnetNode sn &&
+        sn.ToAddress() == expectedSource;
 }

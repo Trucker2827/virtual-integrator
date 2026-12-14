@@ -14,7 +14,7 @@ public class ResponseMatcherTests
             ServiceType.Request,
             Authenticated: false,
             Priority: false,
-            Source: new LonAddress(0, 2, 3),
+            Source: new LonSource.SubnetNode(2, 3),
             Code: MessageCode.NmNvFetch,
             Payload: new byte[] { 0x42 });
 
@@ -28,7 +28,7 @@ public class ResponseMatcherTests
             InboundKind.Response,
             ServiceType.Request,
             false, false,
-            new LonAddress(0, 2, 3),
+            new LonSource.SubnetNode(2, 3),
             MessageCode.NmNvFetch,
             Array.Empty<byte>());
 
@@ -42,7 +42,7 @@ public class ResponseMatcherTests
             InboundKind.Incoming,
             ServiceType.Unacknowledged,
             false, false,
-            new LonAddress(0, 2, 3),
+            new LonSource.SubnetNode(2, 3),
             0x80,
             Array.Empty<byte>());
         var completion = incoming with { Kind = InboundKind.Completion };

@@ -1,4 +1,3 @@
-using VirtualIntegrator.Core.Lon;
 using VirtualIntegrator.Core.Lon.Protocol;
 
 namespace VirtualIntegrator.Lon.OpenLdv;
@@ -50,19 +49,32 @@ public static class MsgInBuffer
         var service = (ServiceType)((flags >> 4) & 0x03);
         var authenticated = (flags & 0x08) != 0;
         var addrFmt = flags & 0x07;
-        if (addrFmt != 2)
-        {
-            throw new NotImplementedException(
-                $"inbound addrFmt {addrFmt} not yet parsed — only SUBNET/NODE (2) is wired in this iteration.");
-        }
 
         var addrLen = buffer[3];
-        if (addrLen < 4)
+        LonSource source;
+        switch (addrFmt)
         {
-            throw new ArgumentException($"SUBNET/NODE source addressing requires 4 bytes, header says {addrLen}.", nameof(buffer));
+            case 2: // SUBNET/NODE source — [src_subnet][src_node][dst_subnet][dst_node]
+                if (addrLen < 4)
+                {
+                    throw new ArgumentException($"SUBNET/NODE source addressing requires 4 bytes, header says {addrLen}.", nameof(buffer));
+                }
+                source = new LonSource.SubnetNode(buffer[4], buffer[5]);
+                break;
+
+            case 3: // NEURON_ID source — [src_subnet][6-byte neuron_id] (+ optional dst bytes)
+                if (addrLen < 7)
+                {
+                    throw new ArgumentException($"NEURON_ID source addressing requires 7 bytes, header says {addrLen}.", nameof(buffer));
+                }
+                source = LonSource.NeuronId.FromId(buffer[4], buffer.Slice(5, 6));
+                break;
+
+            default:
+                throw new NotImplementedException(
+                    $"inbound addrFmt {addrFmt} not yet parsed — only SUBNET/NODE (2) and NEURON_ID (3) are wired.");
         }
 
-        var source = new LonAddress(0, buffer[4], buffer[5]);
         var apduOffset = 4 + addrLen;
         if (apduOffset >= buffer.Length)
         {
