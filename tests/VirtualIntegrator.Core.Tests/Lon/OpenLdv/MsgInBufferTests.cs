@@ -9,14 +9,13 @@ public class MsgInBufferTests
     [Fact]
     public void Decodes_niINCOMING_subnet_node_source_and_apdu()
     {
-        // niINCOMING + len=12
+        // niINCOMING + len=11 (everything after the length byte: 2 header + 4 addr + 1 code + 4 payload)
         // flags: service=UNACKD (10<<4=0x20), addrFmt=SUBNET/NODE (010) → 0x22
-        // addr len = 4
-        // src 2/5, dst 1/3
+        // addr len = 4, src 2/5, dst 1/3
         // APDU: code=0x80 (NV update, selector=0), 4 payload bytes
         byte[] packet =
         {
-            0x18, 0x0C,
+            0x18, 0x0B,
             0x22, 0x04,
             0x02, 0x05, 0x01, 0x03,
             0x80, 0xDE, 0xAD, 0xBE, 0xEF,
@@ -38,9 +37,10 @@ public class MsgInBufferTests
     public void Decodes_niRESPONSE_as_Response_kind_and_preserves_service()
     {
         // niRESPONSE, REQUEST service, SUBNET/NODE, APDU: NmWink response (code OR'd with 0x20 response bit)
+        // length = 7 (2 header + 4 addr + 1 code, no payload)
         byte[] packet =
         {
-            0x16, 0x08,
+            0x16, 0x07,
             0x32, 0x04,
             0x01, 0x02, 0x03, 0x04,
             MessageCode.NmWink | MessageCode.ResponseBit,
