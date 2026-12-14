@@ -48,3 +48,30 @@ public static class OpcXmlDaNamespaces
 {
     public const string XmlDa = "http://opcfoundation.org/webservices/XMLDA/1.0/";
 }
+
+[DataContract(Namespace = OpcXmlDaNamespaces.XmlDa)]
+public class ReadRequestItem
+{
+    [DataMember] public string? ItemName { get; set; }
+    [DataMember] public string? ItemPath { get; set; }
+    [DataMember] public string? ClientItemHandle { get; set; }
+}
+
+[DataContract(Namespace = OpcXmlDaNamespaces.XmlDa)]
+public class ItemValue
+{
+    [DataMember] public string? ItemName { get; set; }
+    [DataMember] public string? ItemPath { get; set; }
+    [DataMember] public string? ClientItemHandle { get; set; }
+    [DataMember] public string? Value { get; set; }   // hex-encoded bytes, v1 format
+    [DataMember] public string? Quality { get; set; } // "Good" | "Bad" | "Uncertain"
+    [DataMember] public DateTime Timestamp { get; set; }
+    [DataMember] public string? ErrorText { get; set; }
+}
+
+[DataContract(Namespace = OpcXmlDaNamespaces.XmlDa)]
+public class ReadResponse
+{
+    [DataMember] public ReplyBase ReadResult { get; set; } = new();
+    [DataMember] public ItemValue[] RItemList { get; set; } = Array.Empty<ItemValue>();
+}

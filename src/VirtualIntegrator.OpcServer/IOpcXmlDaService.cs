@@ -13,7 +13,7 @@ public interface IOpcXmlDaService
     GetStatusResponse GetStatus(string? localeID, string? clientRequestHandle);
 
     [OperationContract(Action = OpcXmlDaNamespaces.XmlDa + "Read")]
-    void Read();
+    ReadResponse Read(string? localeID, string? clientRequestHandle, ReadRequestItem[] itemList);
 
     [OperationContract(Action = OpcXmlDaNamespaces.XmlDa + "Write")]
     void Write();

@@ -4,6 +4,7 @@ using VirtualIntegrator.OpcServer;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddSingleton<INvSource, NullNvSource>();
 builder.Services.AddSingleton<IOpcXmlDaService, OpcXmlDaService>();
 builder.Services.AddSoapCore();
 
