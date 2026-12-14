@@ -40,10 +40,9 @@ public class MsgOutBufferTests
         // Service = ACKD (00), bits 5-4 = 00; addrFmt = SUBNET_NODE (010), bits 2-0 = 010
         //   flags = 0b0000_0010 = 0x02
         Assert.Equal(0x02, buf[2]);
-        // APDU code is the NV message code (high bit set)
-        Assert.Equal(msg.Code, buf[^5]);
-        // Payload bytes are the 1-byte NV selector low byte plus the 4-byte value
-        Assert.Equal(new byte[] { 0x07, 0xDE, 0xAD, 0xBE, 0xEF }, buf[^5..^0].ToArray()[1..]);
+        // Last 6 bytes are APDU: [code][selector_low][4 value bytes]
+        Assert.Equal(msg.Code, buf[^6]);
+        Assert.Equal(new byte[] { 0x07, 0xDE, 0xAD, 0xBE, 0xEF }, buf[^5..].ToArray());
     }
 
     [Fact]
