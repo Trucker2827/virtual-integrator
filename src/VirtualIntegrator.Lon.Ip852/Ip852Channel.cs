@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using VirtualIntegrator.Core.Lon;
+using VirtualIntegrator.Core.Lon.Protocol;
 
 namespace VirtualIntegrator.Lon.Ip852;
 
